@@ -46,3 +46,5 @@ npm run dev:cloudflare
 ## 在控制台查看方案
 
 打开「存储和数据库 → D1 SQLite 数据库 → ainvest-palette-index → Data Studio」，选择 `palette_sessions` 表。`backup_revision` 为 0 表示还没有备份。复制 `preview_url` 到浏览器可打开固定预览。索引自动跟随 Worker 中的方案更新，方案内容和实时同步仍由 Durable Objects 提供。
+
+`snapshot_json` 保存分享页使用的色板和布局，可在 Data Studio 中查看。完整备份和编辑凭证留在 Durable Objects。

@@ -34,14 +34,15 @@ export class PaletteSession {
   constructor(ctx, env) { this.ctx = ctx; this.env = env; this.queue = Promise.resolve(); }
   async index(record) {
     await this.env.INDEX_DB.prepare(`
-      INSERT INTO palette_sessions (id, name, updated_at, revision, backup_revision, preview_url)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO palette_sessions (id, name, updated_at, revision, backup_revision, preview_url, snapshot_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at,
-        revision = excluded.revision, backup_revision = excluded.backup_revision
+        revision = excluded.revision, backup_revision = excluded.backup_revision, snapshot_json = excluded.snapshot_json
       WHERE excluded.revision >= palette_sessions.revision
         AND excluded.backup_revision >= palette_sessions.backup_revision
     `).bind(record.id, record.snapshot.draft.name, record.updatedAt, record.revision,
-      record.backup?.revision || 0, 'https://xin-deep.github.io/ainvest-chart-color-lab/aime.html?live=' + record.id).run();
+      record.backup?.revision || 0, 'https://xin-deep.github.io/ainvest-chart-color-lab/aime.html?live=' + record.id,
+      JSON.stringify(record.snapshot)).run();
   }
   async save(record) {
     await this.ctx.storage.put('record', record);
