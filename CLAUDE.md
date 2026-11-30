@@ -14,7 +14,7 @@ npm run build:preview  # 改完 dist/ 必须执行，并提交 preview.html
 
 ## 技术栈
 
-原生 ES modules、HTML 和 CSS，没有框架和构建步骤。图表用打包好的 Vis Lab（D3），同步用 Supabase，备用本地 Node 服务。合并到 `main` 后由 GitHub Actions 把 `dist/` 发布到 Pages。
+原生 ES modules、HTML 和 CSS，没有框架和构建步骤。图表用打包好的 Vis Lab（D3）。线上同步目前用 Supabase；Cloudflare Worker + Durable Objects 的迁移代码在 `cloudflare/`，旧数据导入完成前不能切换 `dist/sync-config.json`。备用本地 Node 服务。合并到 `main` 后由 GitHub Actions 把 `dist/` 发布到 Pages。
 
 ## 目录
 
@@ -25,6 +25,7 @@ npm run build:preview  # 改完 dist/ 必须执行，并提交 preview.html
 ## 容易踩的坑
 
 - **本地测试会写线上：** `dist/sync-config.json` 已配置线上 Supabase，本地创建固定链接也会写入线上。测试分享功能时，在临时副本里把 `url` 和 `publishableKey` 留空，改走本地 Node 服务；不要提交清空后的配置。
+- **Cloudflare 迁移：** 部署和导入顺序见 `cloudflare/SETUP.md`。原分享链接要保留 ID，旧编辑凭证从 `supabase:` 浏览器存储键迁到 `cloudflare:`；用户要求保留 ID 即可读备份的现有逻辑。先导入、核对，再切换配置；导入密钥和数据库连接串不能提交。
 - **Pages 上线即公开：** 合并到 `main` 会直接发布，已保存方案也会随固定链接同步给查看者。
 - **手机端只读且只有 Aime：** 手机打开固定链接或网站、以及不带固定链接的 `aime.html`，都只显示 Aime 对话，只能切换主题和色板，编辑链接也按只读处理。手机按「只支持触摸且短边不超过 650px」判断，电脑窄窗口和平板打开网站仍可编辑。
 - **电脑查看页：** 电脑或平板打开 `aime.html?live=…` 时走 `viewerToolbar()`，可以切换场景、色板和主题，但不能编辑。场景选择只存在查看者本地；固定链接同步各场景的布局（`liveSnapshot`），新增需要同步的状态要同时改 `snapshotLayouts` 和 `sync-server.mjs` 的 `normalizeSnapshot`。
