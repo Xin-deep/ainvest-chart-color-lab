@@ -14,7 +14,7 @@ if (!connectionString || !workerUrl || (apply && !secret)) {
 const target = new URL(workerUrl);
 if (target.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(target.hostname)) throw new Error('Worker 地址必须使用 HTTPS');
 
-const database = new Client({ connectionString });
+const database = new Client({ connectionString, ssl: true });
 try {
   await database.connect();
   await database.query('begin transaction isolation level repeatable read read only');
