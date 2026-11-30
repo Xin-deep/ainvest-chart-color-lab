@@ -1,6 +1,5 @@
 {
-  "provider": "supabase",
-  "url": "https://nvgmiblmrdzekwwuxwrn.supabase.co",
-  "publishableKey": "sb_publishable_KsT2A-LaBogxR94Qc4Y66Q_wgZDkH7s",
-  "apiBase": ""
+  "provider": "cloudflare",
+  "url": "https://ainvest-palette-sync.ainvest-palette-lab.workers.dev",
+  "legacySupabaseUrl": "https://nvgmiblmrdzekwwuxwrn.supabase.co"
 }

@@ -1,0 +1,18 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "ainvest-palette-sync",
+  "main": "./worker.js",
+  "compatibility_date": "2026-11-30",
+  "vars": {
+    "ALLOWED_ORIGINS": "https://xin-deep.github.io,http://127.0.0.1:4317,http://localhost:4317"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "SESSIONS", "class_name": "PaletteSession" },
+      { "name": "REGISTRY", "class_name": "PaletteRegistry" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["PaletteSession", "PaletteRegistry"] }
+  ]
+}

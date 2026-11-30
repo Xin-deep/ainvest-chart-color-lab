@@ -44,6 +44,8 @@ npm test
 
 **注意：** `dist/sync-config.json` 已配置线上 Supabase，本地创建的固定链接也会写入线上。调试时把其中的 `url` 和 `publishableKey` 都留空（不要提交），就会改用本地 Node 同步服务，数据存到 `.data/live-sessions/`。
 
+Cloudflare Worker + Durable Objects 的迁移代码已准备好，生产配置仍保持 Supabase，直到旧固定链接和备份导入并核对。操作顺序见 [Cloudflare 迁移说明](cloudflare/SETUP.md)。
+
 ## 开发
 
 `dist/` 既是源码也是发布目录，没有构建步骤。合并到 `main` 后由 GitHub Actions 发布到 Pages。
@@ -56,6 +58,7 @@ npm test
 | `dist/data/` | 预置色板与场景参考数据 |
 | `scripts/` | 本地服务与构建脚本 |
 | `supabase/` | 数据库迁移和[接入步骤](supabase/SETUP.md) |
+| `cloudflare/` | Worker、Durable Objects 和[迁移步骤](cloudflare/SETUP.md) |
 | `tests/` | 单元测试，用 `npm test` 运行 |
 
 web 和 Terminal 场景带大量参考数据，在 `app.js` 里按需加载，不要改回静态导入。`aime.html` 列出了首屏模块用于预加载，新增或删除首屏模块时要同步更新，测试会检查。

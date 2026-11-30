@@ -2597,7 +2597,8 @@ function createSupabaseLiveClient(config, { sdkLoader = () => import(new URL('..
 }
 
 
-// The read URL contains a random session ID. Only the creator's browser holds the write capability.
+
+// The read URL contains a random session ID. A backup can restore its write capability by ID, as the product currently allows.
 const LIVE_OWNER_KEY = 'ainvest-live-owners:v1';
 const ACTIVE_LIVE_KEY = 'ainvest-live-active:v1';
 const BACKUP_REVISION_KEY = 'ainvest-live-backup-revisions:v1';
@@ -2611,9 +2612,13 @@ const LIVE_ID_PATTERN = /^[A-Za-z0-9_-]{32}$/;
 function createEditToken() {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
-function syncIdentity(base) { return typeof base === 'string' ? base : 'supabase:' + base.url; }
+function syncIdentity(base) { return typeof base === 'string' ? base : base.provider + ':' + base.url; }
+function legacyIdentity(base) { return base?.provider === 'cloudflare' && base.legacySupabaseUrl ? 'supabase:' + base.legacySupabaseUrl : null; }
 function readOwner(storage, base, id) {
-  try { return JSON.parse(storage.getItem(LIVE_OWNER_KEY) || '{}')[`${syncIdentity(base)}|${id}`] || null; } catch { return null; }
+  try {
+    const owners = JSON.parse(storage.getItem(LIVE_OWNER_KEY) || '{}');
+    return owners[`${syncIdentity(base)}|${id}`] || (legacyIdentity(base) && owners[`${legacyIdentity(base)}|${id}`]) || null;
+  } catch { return null; }
 }
 function saveOwner(storage, base, id, token) {
   const saved = JSON.parse(storage.getItem(LIVE_OWNER_KEY) || '{}');
@@ -2629,9 +2634,11 @@ function readActiveOwner(storage, base) {
       const id = active[identity];
       return LIVE_ID_PATTERN.test(id) && readOwner(storage, base, id) ? id : null;
     }
+    const previous = legacyIdentity(base);
+    if (previous && LIVE_ID_PATTERN.test(active[previous]) && readOwner(storage, base, active[previous])) return active[previous];
     // Existing installations have edit credentials but no active-link marker.
     const owners = JSON.parse(storage.getItem(LIVE_OWNER_KEY) || '{}');
-    return Object.keys(owners).reverse().map(key => key.startsWith(identity + '|') ? key.slice(identity.length + 1) : null)
+    return Object.keys(owners).reverse().map(key => key.startsWith(identity + '|') ? key.slice(identity.length + 1) : previous && key.startsWith(previous + '|') ? key.slice(previous.length + 1) : null)
       .find(id => LIVE_ID_PATTERN.test(id) && readOwner(storage, base, id)) || null;
   } catch { return null; }
 }
@@ -2653,7 +2660,11 @@ function clearActiveOwner(storage, base) {
 }
 // Which backup this browser last matched; a different one on the server means another browser saved since.
 function readBackupRevision(storage, base, id) {
-  try { const value = JSON.parse(storage.getItem(BACKUP_REVISION_KEY) || '{}')[`${syncIdentity(base)}|${id}`]; return Number.isSafeInteger(value) ? value : 0; } catch { return 0; }
+  try {
+    const revisions = JSON.parse(storage.getItem(BACKUP_REVISION_KEY) || '{}');
+    const value = revisions[`${syncIdentity(base)}|${id}`] ?? (legacyIdentity(base) && revisions[`${legacyIdentity(base)}|${id}`]);
+    return Number.isSafeInteger(value) ? value : 0;
+  } catch { return 0; }
 }
 function saveBackupRevision(storage, base, id, revision) {
   try {
@@ -2713,6 +2724,17 @@ function validateSupabaseConfig(config) {
   }
   return { provider: 'supabase', url: url.origin, publishableKey: key };
 }
+function validateCloudflareConfig(config) {
+  const url = new URL(config.url);
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Cloudflare Worker URL 需要有效的 HTTPS 根地址');
+  let legacySupabaseUrl = null;
+  if (config.legacySupabaseUrl) {
+    const previous = new URL(config.legacySupabaseUrl);
+    if (previous.protocol !== 'https:' || previous.username || previous.password || previous.search || previous.hash || previous.pathname !== '/') throw new Error('旧 Supabase URL 无效');
+    legacySupabaseUrl = previous.origin;
+  }
+  return { provider: 'cloudflare', url: url.origin, legacySupabaseUrl };
+}
 async function discoverSyncBase(locationLike = location, fetcher = fetch) {
   if (!/^https?:$/.test(locationLike.protocol)) throw new Error('离线文件不支持实时同步，请打开本地或在线预览地址');
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(locationLike.hostname);
@@ -2721,6 +2743,7 @@ async function discoverSyncBase(locationLike = location, fetcher = fetch) {
     const response = await fetcher(new URL('sync-config.json', locationLike.href), { cache: 'no-store' });
     if (response.ok) config = await response.json();
   } catch { /* The local Node demo can work without cloud configuration. */ }
+  if (config?.provider === 'cloudflare') return validateCloudflareConfig(config);
   if (config?.provider === 'supabase' && (config.url || config.publishableKey)) return validateSupabaseConfig(config);
   if (config?.apiBase) {
     const url = new URL(config.apiBase);
@@ -2728,9 +2751,10 @@ async function discoverSyncBase(locationLike = location, fetcher = fetch) {
     return url.href.replace(/\/$/, '');
   }
   if (local) return locationLike.origin;
-  throw new Error('Supabase 尚未配置，可以暂时使用静态快照');
+  throw new Error('同步服务尚未配置，可以暂时使用静态快照');
 }
 function createLiveClient(base, options = {}) {
+  if (base?.provider === 'cloudflare') return createCloudflareLiveClient(base, options);
   if (base?.provider === 'supabase') return createSupabaseLiveClient(base, options);
   const { fetcher = fetch, EventSourceClass = globalThis.EventSource } = options;
   async function request(path, options = {}) {
@@ -4335,7 +4359,7 @@ const workspaceChartSlots = () => sceneChartSlots.workspace.map(sceneModule);
 
 
 
-const VERSION = '0.27.0';
+const VERSION = '0.28.0';
 const STORAGE_KEY = 'ainvest-palette-lab:v1';
 const scenes = [
   { id: 'aime', name: 'Aime 对话', en: 'Aime conversation', icon: 'chat' },
