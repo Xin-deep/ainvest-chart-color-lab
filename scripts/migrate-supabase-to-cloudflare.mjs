@@ -1,13 +1,14 @@
 // Run only on the owner's computer. The database password and Worker import secret stay in environment variables.
 import pg from 'pg';
+import { readFile } from 'node:fs/promises';
 
 const { Client } = pg;
 const apply = process.argv.includes('--apply');
-const connectionString = process.env.SUPABASE_DATABASE_URL;
+const connectionString = process.env.SUPABASE_DATABASE_URL || (process.env.SUPABASE_DATABASE_URL_FILE ? (await readFile(process.env.SUPABASE_DATABASE_URL_FILE, 'utf8')).trim() : '');
 const workerUrl = process.env.CLOUDFLARE_WORKER_URL?.replace(/\/$/, '');
-const secret = process.env.CLOUDFLARE_MIGRATION_SECRET;
+const secret = process.env.CLOUDFLARE_MIGRATION_SECRET || (process.env.CLOUDFLARE_MIGRATION_SECRET_FILE ? (await readFile(process.env.CLOUDFLARE_MIGRATION_SECRET_FILE, 'utf8')).trim() : '');
 if (!connectionString || !workerUrl || (apply && !secret)) {
-  console.error('需要 SUPABASE_DATABASE_URL、CLOUDFLARE_WORKER_URL；--apply 还需要 CLOUDFLARE_MIGRATION_SECRET。');
+  console.error('需要 SUPABASE_DATABASE_URL（或 *_FILE）、CLOUDFLARE_WORKER_URL；--apply 还需要 CLOUDFLARE_MIGRATION_SECRET（或 *_FILE）。');
   process.exit(1);
 }
 const target = new URL(workerUrl);

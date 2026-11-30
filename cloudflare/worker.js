@@ -24,9 +24,9 @@ function validateSnapshot(snapshot) {
 
 async function readBody(request) {
   const size = Number(request.headers.get('content-length'));
-  if (size > 1500000) throw Object.assign(new Error('数据过大'), { status: 413 });
+  if (size > 2000000) throw Object.assign(new Error('数据过大'), { status: 413 });
   const text = await request.text();
-  if (encoder.encode(text).length > 1500000) throw Object.assign(new Error('数据过大'), { status: 413 });
+  if (encoder.encode(text).length > 2000000) throw Object.assign(new Error('数据过大'), { status: 413 });
   try { return JSON.parse(text); } catch { throw new Error('无效的 JSON'); }
 }
 
@@ -52,7 +52,7 @@ export class PaletteSession {
         const current = await this.ctx.storage.get('record');
         if (current) {
           if (current.revision === input.revision && current.editHash === input.editHash && JSON.stringify(current.snapshot) === JSON.stringify(input.snapshot) && JSON.stringify(current.backup) === JSON.stringify(input.backup || null)) return json({ id: input.id, imported: false });
-          if (current.origin !== 'supabase' || current.editHash !== input.editHash || input.revision < current.revision || (input.backup?.revision || 0) < (current.backup?.revision || 0)) return failure(409, '云端已有更新，禁止用旧数据覆盖');
+          if (current.origin !== 'supabase' || current.editHash !== input.editHash || input.revision < current.revision || (input.revision === current.revision && JSON.stringify(current.snapshot) !== JSON.stringify(input.snapshot)) || (input.backup?.revision || 0) < (current.backup?.revision || 0)) return failure(409, '云端已有更新，禁止用旧数据覆盖');
           await this.ctx.storage.put('record', { id: input.id, revision: input.revision, snapshot: input.snapshot, editHash: input.editHash, updatedAt: input.updatedAt || new Date().toISOString(), backup: input.backup || null, origin: 'supabase' });
           return json({ id: input.id, imported: true, updated: true });
         }

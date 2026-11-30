@@ -2,6 +2,8 @@
 
 当前 `dist/sync-config.json` 仍指向 Supabase。先部署 Worker 并导入数据，再切换 GitHub Pages 的公开配置。GitHub Pages 地址、`?live=ID` 分享地址以及 `?edit=ID` 编辑地址不变；查看者只读、凭 ID 读取备份并找回编辑权的现有取舍也不变。
 
+2026-11-30 已部署 Worker：`https://ainvest-palette-sync.ainvest-palette-lab.workers.dev`，健康接口和导入密钥已验证。下一步是从 Supabase 导入旧数据。
+
 ## 1. 本地验证
 
 ```sh
@@ -19,7 +21,7 @@ npm run dev:cloudflare
 
 ## 3. 从 Supabase 导入旧链接
 
-从 Supabase 的项目连接信息取得**数据库连接串**，在本机环境变量 `SUPABASE_DATABASE_URL` 中提供。另设 `CLOUDFLARE_WORKER_URL` 为上一步的 Worker 地址，`CLOUDFLARE_MIGRATION_SECRET` 为刚设置的导入密钥。连接串和密钥不要提交、上传或贴进聊天。
+从 Supabase 的项目连接信息取得**数据库连接串**，在本机环境变量 `SUPABASE_DATABASE_URL` 或 `SUPABASE_DATABASE_URL_FILE` 指向的本机文件中提供。另设 `CLOUDFLARE_WORKER_URL` 为上一步的 Worker 地址，`CLOUDFLARE_MIGRATION_SECRET` 或 `CLOUDFLARE_MIGRATION_SECRET_FILE` 为刚设置的导入密钥。连接串和密钥不要提交、上传或贴进聊天。如果本机通过代理联网，Node 24 可加 `NODE_USE_ENV_PROXY=1`。
 
 先运行 `npm run migrate:cloudflare`，仅统计旧记录，不会写入 Cloudflare。再运行 `npm run migrate:cloudflare -- --apply`，逐条导入并核对方案 ID、快照版本和备份版本。脚本可重复运行；Supabase 有更新时会补传新版。Cloudflare 一旦发生编辑，导入工具会拒绝覆盖它。
 
@@ -32,7 +34,7 @@ npm run dev:cloudflare
 ```json
 {
   "provider": "cloudflare",
-  "url": "https://你的-worker.workers.dev",
+  "url": "https://ainvest-palette-sync.ainvest-palette-lab.workers.dev",
   "legacySupabaseUrl": "https://nvgmiblmrdzekwwuxwrn.supabase.co"
 }
 ```
