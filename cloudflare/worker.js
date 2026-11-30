@@ -31,7 +31,22 @@ async function readBody(request) {
 }
 
 export class PaletteSession {
-  constructor(ctx) { this.ctx = ctx; this.queue = Promise.resolve(); }
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; this.queue = Promise.resolve(); }
+  async index(record) {
+    await this.env.INDEX_DB.prepare(`
+      INSERT INTO palette_sessions (id, name, updated_at, revision, backup_revision, preview_url)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at,
+        revision = excluded.revision, backup_revision = excluded.backup_revision
+      WHERE excluded.revision >= palette_sessions.revision
+        AND excluded.backup_revision >= palette_sessions.backup_revision
+    `).bind(record.id, record.snapshot.draft.name, record.updatedAt, record.revision,
+      record.backup?.revision || 0, 'https://xin-deep.github.io/ainvest-chart-color-lab/aime.html?live=' + record.id).run();
+  }
+  async save(record) {
+    await this.ctx.storage.put('record', record);
+    this.ctx.waitUntil(this.index(record).catch(() => console.error('Palette index update failed')));
+  }
   serial(action) { const task = this.queue.then(action); this.queue = task.catch(() => {}); return task; }
   async fetch(request) {
     const url = new URL(request.url), method = request.method;
@@ -41,7 +56,7 @@ export class PaletteSession {
         const input = await readBody(request);
         if (!ID.test(input.id) || !TOKEN.test(input.editToken)) return failure(400, '无效的方案或编辑凭证');
         const record = { id: input.id, revision: 1, snapshot: validateSnapshot(input.snapshot), editHash: await digest(input.editToken), updatedAt: new Date().toISOString(), backup: null, origin: 'cloudflare' };
-        await this.ctx.storage.put('record', record);
+        await this.save(record);
         return json(publicRecord(record), 201);
       });
       if (url.pathname === '/internal/import' && method === 'POST') return this.serial(async () => {
@@ -53,14 +68,18 @@ export class PaletteSession {
         if (current) {
           if (current.revision === input.revision && current.editHash === input.editHash && JSON.stringify(current.snapshot) === JSON.stringify(input.snapshot) && JSON.stringify(current.backup) === JSON.stringify(input.backup || null)) return json({ id: input.id, imported: false });
           if (current.origin !== 'supabase' || current.editHash !== input.editHash || input.revision < current.revision || (input.revision === current.revision && JSON.stringify(current.snapshot) !== JSON.stringify(input.snapshot)) || (input.backup?.revision || 0) < (current.backup?.revision || 0)) return failure(409, '云端已有更新，禁止用旧数据覆盖');
-          await this.ctx.storage.put('record', { id: input.id, revision: input.revision, snapshot: input.snapshot, editHash: input.editHash, updatedAt: input.updatedAt || new Date().toISOString(), backup: input.backup || null, origin: 'supabase' });
+          await this.save({ id: input.id, revision: input.revision, snapshot: input.snapshot, editHash: input.editHash, updatedAt: input.updatedAt || new Date().toISOString(), backup: input.backup || null, origin: 'supabase' });
           return json({ id: input.id, imported: true, updated: true });
         }
-        await this.ctx.storage.put('record', { id: input.id, revision: input.revision, snapshot: input.snapshot, editHash: input.editHash, updatedAt: input.updatedAt || new Date().toISOString(), backup: input.backup || null, origin: 'supabase' });
+        await this.save({ id: input.id, revision: input.revision, snapshot: input.snapshot, editHash: input.editHash, updatedAt: input.updatedAt || new Date().toISOString(), backup: input.backup || null, origin: 'supabase' });
         return json({ id: input.id, imported: true }, 201);
       });
       const record = await this.ctx.storage.get('record');
       if (!record) return failure(404, '方案不存在');
+      if (url.pathname === '/internal/index' && method === 'POST') {
+        await this.index(record);
+        return json({ ok: true });
+      }
       if (url.pathname === '/record' && method === 'GET') return json(publicRecord(record));
       if (url.pathname === '/backup' && method === 'GET') return json(record.backup || { revision: 0, data: null });
       if (url.pathname === '/events' && method === 'GET') {
@@ -76,7 +95,7 @@ export class PaletteSession {
         const input = await readBody(request), latest = await this.ctx.storage.get('record');
         if (input.revision !== latest.revision) return failure(409, '其他编辑页已更新方案，为避免覆盖已暂停同步');
         latest.snapshot = validateSnapshot(input.snapshot); latest.revision++; latest.updatedAt = new Date().toISOString(); latest.origin = 'cloudflare';
-        await this.ctx.storage.put('record', latest);
+        await this.save(latest);
         const payload = JSON.stringify(publicRecord(latest));
         for (const socket of this.ctx.getWebSockets()) { try { socket.send(payload); } catch { /* Disconnected viewers reconnect and fetch. */ } }
         return json(publicRecord(latest));
@@ -88,7 +107,7 @@ export class PaletteSession {
         if (input.revision !== (latest.backup?.revision || 0)) return failure(409, '备份已被其他页面更新');
         if (!input.data || typeof input.data !== 'object' || Array.isArray(input.data) || encoder.encode(JSON.stringify(input.data)).length > 1000000) return failure(400, '无效或过大的备份');
         latest.backup = { revision: input.revision + 1, data: input.data, updatedAt: new Date().toISOString() }; latest.origin = 'cloudflare';
-        await this.ctx.storage.put('record', latest);
+        await this.save(latest);
         return json({ revision: latest.backup.revision, updatedAt: latest.backup.updatedAt });
       });
       return failure(405, '不支持此操作');
@@ -140,6 +159,16 @@ export default {
     try {
       if (url.pathname === '/api/health' && request.method === 'GET') response = json({ ok: true });
       else if (url.pathname === '/api/sessions' && request.method === 'POST') response = await env.REGISTRY.getByName('global').fetch('https://internal/create', { method: 'POST', body: await request.text() });
+      else if (url.pathname === '/api/admin/index' && request.method === 'POST') {
+        if (!env.MIGRATION_SECRET || request.headers.get('authorization') !== 'Bearer ' + env.MIGRATION_SECRET) {
+          response = failure(403, '没有索引管理权限');
+        } else {
+          const { objectId } = await readBody(request);
+          response = TOKEN.test(objectId)
+            ? await env.SESSIONS.get(env.SESSIONS.idFromString(objectId)).fetch('https://internal/internal/index', { method: 'POST' })
+            : failure(400, '无效的对象 ID');
+        }
+      }
       else if (url.pathname === '/api/admin/import' && request.method === 'POST') {
         const secret = request.headers.get('authorization')?.replace(/^Bearer /, '');
         if (!env.MIGRATION_SECRET || !secret || secret !== env.MIGRATION_SECRET) response = failure(403, '没有导入权限');

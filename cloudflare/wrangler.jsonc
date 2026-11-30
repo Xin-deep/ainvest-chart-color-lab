@@ -6,6 +6,7 @@
   "vars": {
     "ALLOWED_ORIGINS": "https://xin-deep.github.io,http://127.0.0.1:4317,http://localhost:4317"
   },
+  "d1_databases": [{ "binding": "INDEX_DB", "migrations_dir": "migrations", "database_name": "ainvest-palette-index", "database_id": "d0bd6b5c-e048-4e0b-ab34-aa1b589b5e16" }],
   "durable_objects": {
     "bindings": [
       { "name": "SESSIONS", "class_name": "PaletteSession" },

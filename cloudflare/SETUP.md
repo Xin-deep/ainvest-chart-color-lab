@@ -42,3 +42,7 @@ npm run dev:cloudflare
 `legacySupabaseUrl` 只用于读取旧浏览器本地保存的编辑凭证和活跃链接，不会把新请求发到 Supabase。发布到 GitHub Pages 后，用已经发出去的查看链接与原编辑链接分别验证：手机实时更新、刷新后数据还在、清空本地后通过旧编辑链接找回备份。确认后再停用 Supabase；不要在切换前删除旧项目。
 
 新建方案沿用原来的浏览器复用逻辑；每个浏览器标识最多创建 100 个方案，Worker 总计最多创建 5000 个方案。浏览器标识可被人为重置，属于防止误操作的额度，不是账号级配额。固定链接不会自动过期或删除。
+
+## 在控制台查看方案
+
+打开「存储和数据库 → D1 SQLite 数据库 → ainvest-palette-index → Data Studio」，选择 `palette_sessions` 表。`backup_revision` 为 0 表示还没有备份。复制 `preview_url` 到浏览器可打开固定预览。索引自动跟随 Worker 中的方案更新，方案内容和实时同步仍由 Durable Objects 提供。
