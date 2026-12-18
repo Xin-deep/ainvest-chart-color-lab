@@ -44,3 +44,20 @@ if (process.env.CLOUDFLARE_MIGRATION_SECRET) {
   assert.equal((await importRecord({ ...newer, revision: 5 })).status, 409);
 }
 console.log('Cloudflare 本地验证通过：创建、只读、备份、实时推送、版本冲突和可重复导入。');
+
+const { defaults } = await import('../dist/lib/typography.js');
+const type = defaults();
+const result = await api('', 'POST', { clientId: crypto.randomUUID().replaceAll('-', ''), editToken: token, snapshot: type });
+assert.equal(result.status, 201, JSON.stringify(result.data));
+const path = '/' + result.data.id;
+assert.equal((await api(path, 'PUT', {revision:1,snapshot}, token)).status,400);
+assert.equal((await api(path + '/backup','PUT',{revision:0,data:{plans:[type]}},token)).status,200);
+assert.equal((await api(path + '/backup')).status,403);
+assert.deepEqual((await api(path + '/backup','GET',null,token)).data.data.plans,[type]);
+type.app.h1.fontSize = 99;
+assert.equal((await api(path,'PUT',{revision:1,snapshot:type},token)).status,400);
+type.app.h1.fontSize = 27;
+type.web['MetricGrid.uiValue'].fontSize = 30;
+assert.equal((await api(path,'PUT',{revision:1,snapshot:type},token)).status,200);
+assert.deepEqual((await api(path)).data.snapshot,type);
+console.log('Typography sync and backup verified');

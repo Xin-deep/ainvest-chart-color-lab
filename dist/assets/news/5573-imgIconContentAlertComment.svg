@@ -1,0 +1,15 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="@icon/ContentAlertComment">
+<g id="&#232;&#146;&#153;&#231;&#137;&#136;">
+</g>
+<mask id="mask0_0_435" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="20" height="20">
+<path id="&#232;&#146;&#153;&#231;&#137;&#136;_2" d="M20 0V20H0V0H20Z" fill="white"/>
+</mask>
+<g mask="url(#mask0_0_435)">
+<path id="Union" d="M4.16667 15V18.0219C4.16667 18.155 4.31502 18.2344 4.42578 18.1606L9.16667 15H15.8333C16.7538 15 17.5 14.2538 17.5 13.3333V5C17.5 4.07953 16.7538 3.33333 15.8333 3.33333H4.16667C3.24619 3.33333 2.5 4.07953 2.5 5V13.3333C2.5 14.2538 3.24619 15 4.16667 15Z" stroke-width="1.25" stroke="black"/>
+<path id="Vector 1541" d="M6.66667 6.66667C6.96296 6.66667 11.2346 6.66667 13.3333 6.66667" stroke-width="1.25" stroke="black"/>
+<path id="Vector 1542" d="M6.66667 9.16667C6.96296 9.16667 11.2346 9.16667 13.3333 9.16667" stroke-width="1.25" stroke="black"/>
+<path id="Vector 1543" d="M6.66667 11.6667C6.96296 11.6667 11.2346 11.6667 13.3333 11.6667" stroke-width="1.25" stroke="black"/>
+</g>
+</g>
+</svg>
