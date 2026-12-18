@@ -21,7 +21,7 @@ function createCloudflareLiveClient(config, { fetcher = fetch, WebSocketClass = 
     create: (snapshot, token) => request('', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ snapshot, editToken: token, clientId: clientId() }) }),
     get: id => request('/' + id),
     update: (id, token, revision, snapshot) => request('/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ revision, snapshot }) }),
-    readBackup: id => request('/' + id + '/backup'),
+    readBackup: (id, token) => request('/' + id + '/backup', token ? { headers: { Authorization: 'Bearer ' + token } } : {}),
     saveBackup: (id, token, revision, data) => request('/' + id + '/backup', { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ revision, data }) }),
     subscribe(id, onSnapshot, onStatus) {
       let stopped = false, socket, retry, timer, reading = false, lastRevision = 0;
@@ -35,7 +35,7 @@ function createCloudflareLiveClient(config, { fetcher = fetch, WebSocketClass = 
       const connect = () => {
         if (stopped) return;
         try {
-          socket = new WebSocketClass(base.replace(/^https:/, 'wss:') + '/api/sessions/' + id + '/events');
+          socket = new WebSocketClass(base.replace(/^http/, 'ws') + '/api/sessions/' + id + '/events');
           socket.onopen = () => { if (!stopped) { onStatus('已连接 · 只读同步'); refresh(); } };
           socket.onmessage = event => { try { deliver(JSON.parse(event.data)); } catch { if (!stopped) { onStatus('收到无效更新，正在重新载入'); refresh(); } } };
           socket.onerror = () => { if (!stopped) onStatus('实时连接恢复中 · 自动检查更新'); };

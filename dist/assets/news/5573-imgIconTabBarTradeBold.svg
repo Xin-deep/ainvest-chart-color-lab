@@ -1,0 +1,16 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="@icon/TabBarTradeBold">
+<g id="1&#229;&#155;&#190;&#230;&#160;&#135;/&#229;&#161;&#171;&#229;&#133;&#133;/Z&#229;&#176;&#186;&#229;&#175;&#184;&#230;&#168;&#161;&#231;&#137;&#136;">
+<g id="&#232;&#146;&#153;&#231;&#137;&#136;">
+</g>
+<mask id="mask0_0_452" style="mask-type:luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="20" height="20">
+<path id="&#232;&#146;&#153;&#231;&#137;&#136;_2" d="M20 0V20H0V0H20Z" fill="white"/>
+</mask>
+<g mask="url(#mask0_0_452)">
+<rect id="Rectangle 34626691" x="2" y="3" width="16" height="14" rx="2" stroke-width="1.25" stroke="black"/>
+<path id="Vector 1521" d="M2 7L18 7" stroke-width="1.25" stroke="black"/>
+<path id="Vector 1522" d="M12 7V11H15V7" stroke-width="1.25" stroke="black"/>
+</g>
+</g>
+</g>
+</svg>

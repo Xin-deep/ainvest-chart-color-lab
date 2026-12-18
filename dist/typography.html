@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Typography Lab · AInvest</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./typography.css" />
+    <link rel="stylesheet" href="./news-frame.css" />
+  </head>
+  <body>
+    <main class="app-shell two-pane">
+      <button
+        id="open"
+        hidden
+        class="icon-button workbench-launcher"
+        aria-label="展开工作台"
+      ></button>
+      <div class="workspace">
+        <section class="preview-workspace">
+          <div class="preview-canvas has-scene">
+            <div id="boards" class="aime-stage" data-aime-theme="light"></div>
+          </div>
+        </section>
+        <aside class="sidebar" aria-label="字号工作台">
+          <div class="sidebar-header">
+            <div class="sidebar-title">
+              <div class="workbench-heading">
+                <span id="title">字号工作台</span><small>Typography Lab</small>
+              </div>
+              <div class="workbench-history">
+                <button
+                  id="collapse"
+                  class="icon-button"
+                  aria-label="收起工作台"
+                ></button>
+              </div>
+            </div>
+            <nav class="workbench-scenes" aria-label="预览终端">
+              <button class="scene-tab" id="app">App</button
+              ><button class="scene-tab" id="web">Web</button>
+            </nav>
+            <div class="workbench-controls">
+              <div class="segment" aria-label="预览主题">
+                <button id="light" class="active">浅色</button
+                ><button id="dark">深色</button>
+              </div>
+            </div>
+            <div id="webScale" class="workbench-controls">
+              <div class="segment" aria-label="Web 预览比例">
+                <button id="fit" class="active">适应窗口</button
+                ><button id="actual">实际大小</button>
+              </div>
+            </div>
+            <div class="workbench-actions edit">
+              <button id="copy" class="button primary">另存为</button>
+            </div>
+            <button class="button mobile-share-button edit" id="share">
+              分享预览
+            </button>
+            <div class="palette-tab-heading">
+              <span>字号方案</span>
+              <div class="palette-heading-actions edit">
+                <button class="text-button" id="rename">重命名</button
+                ><button class="text-button" id="compare">对比方案</button>
+              </div>
+            </div>
+            <div class="palette-tabs" id="plan"></div>
+            <div class="sidebar-tabs edit">
+              <button id="editTab" class="active">编辑字号</button
+              ><button id="backupTab">云端备份</button>
+            </div>
+          </div>
+          <div class="side-scroll edit">
+            <div id="editor">
+              <section class="panel-section color-editor">
+                <div class="editor-heading">
+                  <span class="editor-name"
+                    ><span>编辑</span><span id="selected"></span></span
+                  ><button id="reset" class="text-button">恢复原始</button>
+                </div>
+                <div id="fields"></div>
+              </section>
+              <section class="panel-section">
+                <div class="section-heading">
+                  <span class="section-label">Typography / 文字角色</span>
+                </div>
+                <div id="roles" class="color-list"></div>
+              </section>
+            </div>
+            <section hidden id="backups" class="panel-section">
+              <div class="section-heading">
+                <span class="section-label">Backup / 云端备份</span>
+              </div>
+              <p class="editor-footnote">
+                备份全部 App 和 Web 方案，分享页仅显示当前方案。
+              </p>
+              <div class="workbench-actions">
+                <button class="button primary" id="backup">备份全部</button
+                ><button class="button" id="restore">恢复方案</button>
+              </div>
+            </section>
+          </div>
+          <div class="sidebar-footer">
+            <span id="status" role="status"></span>
+          </div>
+        </aside>
+      </div>
+    </main>
+    <dialog id="modal">
+      <form method="dialog">
+        <div class="modal-heading"><h2 id="heading"></h2></div>
+        <p id="message"></p>
+        <input
+          id="name"
+          class="modal-input"
+          aria-label="方案名称"
+          maxlength="60"
+        />
+        <div class="modal-actions">
+          <button class="button" value="cancel" type="button" id="cancel">
+            取消</button
+          ><button class="button primary" value="ok" id="accept">确定</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="./typography.js"></script>
+  </body>
+</html>

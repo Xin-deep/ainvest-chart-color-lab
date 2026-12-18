@@ -1,0 +1,299 @@
+[hidden],
+.viewer .edit {
+  display: none !important;
+}
+.two-pane .workbench-scenes .scene-tab {
+  grid-column: span 3;
+}
+#boards {
+  overflow: auto;
+  justify-content: safe center;
+  gap: 16px;
+}
+#boards .aime-page {
+  margin: 0;
+  flex: none;
+  overflow: auto;
+}
+#boards.web .aime-page {
+  width: 400px;
+  flex: none;
+  scrollbar-width: none;
+}
+#boards article {
+  padding: 16px;
+}
+#boards.web article {
+  padding: 0 16px 24px;
+}
+#boards p {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}
+#boards [data-role='caption'],
+#boards [data-role='label'] {
+  color: var(--aime-muted);
+}
+#boards [data-role='value'] {
+  border-bottom: 1px solid var(--aime-line);
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+}
+#boards figcaption {
+  padding: 12px 16px;
+  background: var(--aime-header);
+  font-size: 12px;
+}
+.editable [data-role] {
+  cursor: pointer;
+}
+.editable [data-role]:hover,
+.editable [data-role]:focus-visible {
+  outline: 1px dashed var(--accent);
+  outline-offset: 3px;
+}
+#fields input[type='range'] {
+  background: var(--line);
+}
+#fields .hsv-number {
+  width: 44px;
+  flex-basis: 44px;
+}
+#fields .hsv-number input {
+  width: 31px;
+}
+#roles .color-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#roles .color-value {
+  margin-left: auto;
+}
+@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+  .two-pane .sidebar,
+  #open {
+    display: none;
+  }
+  .app-shell.two-pane {
+    min-height: 0;
+  }
+  #boards .aime-page {
+    width: 100%;
+    box-shadow: none;
+  }
+  #boards .editable [data-role] {
+    pointer-events: none;
+  }
+  body:has(#boards:empty) .sidebar {
+    display: block;
+    width: 100%;
+    position: absolute;
+    inset: 0;
+  }
+  body:has(#boards:empty) .sidebar-header {
+    display: none;
+  }
+}
+#boards .web-chat {
+  font-family: 'Ainvest Sans', Arial, sans-serif;
+  font-feature-settings: 'lnum', 'tnum';
+  color: #000;
+  --sub: #0006;
+  --weak: #0009;
+  --rule: #0000001a;
+  --chart-head: #f1f1f1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+#boards[data-aime-theme='dark'] .web-chat {
+  color: #eee;
+  --sub: #fff8;
+  --weak: #fffb;
+  --rule: #fff2;
+  --chart-head: #262626;
+}
+.web-chat [data-role='question'] {
+  align-self: flex-end;
+  max-width: 300px;
+  background: var(--aime-bubble);
+  padding: 8px 12px;
+  border-radius: 16px;
+  margin-bottom: 8px;
+}
+.web-chat [data-role='body'] {
+  white-space: pre-wrap;
+}
+.web-chat [data-role='body'] span {
+  color: #165dff;
+}
+.web-chat :is([data-role='step'], [data-presentation='step']) {
+  color: var(--sub);
+}
+.web-chat :is([data-role='step'], [data-presentation='step'])::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 4px;
+  width: 10px;
+  height: 10px;
+  background: url(assets/typography/next.svg) center/contain no-repeat;
+}
+.web-chat hr {
+  margin: 16px 0 15px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+.web-chat :is([data-role='h3'], [data-role='h2']) {
+  margin-bottom: 8px;
+}
+.web-chat :is([data-role='list'], [data-presentation='list']) {
+  padding-left: 24px;
+  background: url(assets/typography/bullet.svg) left top/24px 24px no-repeat;
+}
+.type-chart {
+  margin-top: 8px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.type-chart-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  background: var(--chart-head);
+  box-shadow: inset 0 0 0 1px var(--rule);
+  border-radius: 16px 16px 0 0;
+  font-size: 14px;
+}
+.type-chart-head span {
+  flex: none;
+  position: relative;
+  padding: 0 27px;
+  background: url(assets/typography/left.svg) left center/12px no-repeat;
+}
+.type-chart-head span::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 12px;
+  transform: scaleX(-1);
+  background: url(assets/typography/right.svg) center/12px no-repeat;
+}
+.type-chart [data-role='legend'] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 12px;
+  color: var(--weak);
+}
+.type-chart [data-role='legend'] span:before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin: 0 7px 0 1px;
+  background: #265fff;
+}
+.type-chart [data-role='legend'] span:nth-child(2):before {
+  background: #30d4ff;
+}
+.type-chart [data-role='legend'] span:last-child:before {
+  background: #ff61bb;
+}
+.type-plot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-height: 184px;
+  margin: 0 12px;
+  padding: 6px 0 3px;
+  background: url(assets/typography/mark.svg) 2px calc(100% - 4px) / 95.56px
+      20px no-repeat,
+    url(assets/typography/plot.svg) center/100% auto no-repeat,
+    repeating-linear-gradient(transparent 0 40px, var(--rule) 40px 41px) 0 -22px;
+}
+.type-dates {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 12px;
+}
+.type-track {
+  margin: 0 12px 8px;
+  height: 44px;
+  background: url(assets/typography/handle.svg) calc(100% + 6px) center/44px
+      no-repeat,
+    url(assets/typography/handle.svg) calc(100% - 49px) center/44px no-repeat,
+    linear-gradient(to right, #eee 75%, #666 75%) center/100% 4px no-repeat;
+}
+#boards[data-aime-theme='dark']
+  .web-chat
+  :is([data-role='step'], [data-presentation='step'])::after {
+  filter: invert(1);
+}
+
+#boards[data-aime-theme='dark']
+  .web-chat
+  :is([data-role='list'], [data-presentation='list']) {
+  background-image: none;
+  position: relative;
+}
+#boards[data-aime-theme='dark']
+  .web-chat
+  :is([data-role='list'], [data-presentation='list'])::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  background: url(assets/typography/bullet.svg);
+  filter: invert(1);
+}
+
+.type-role-group + .type-role-group {
+  margin-top: 12px;
+}
+.type-role-heading {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.web-chat .openui-block {
+  display: block;
+  min-width: 0;
+}
+.web-chat .openui-block + [data-role='question'],
+.web-chat .type-chart + [data-role='question'] {
+  margin-top: 16px;
+}
+
+.aime-type-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.aime-type-table th,
+.aime-type-table td {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+.aime-type-table th:last-child,
+.aime-type-table td:last-child {
+  text-align: right;
+}
+
+details.type-role-group > summary {
+  cursor: pointer;
+  letter-spacing: normal;
+  text-transform: none;
+}
+details.type-role-group:not([open]) + .type-role-group {
+  margin-top: 4px;
+}

@@ -1,3 +1,4 @@
+import { validType } from '../dist/lib/typography.js';
 // GitHub Pages stays the frontend. This Worker replaces the Supabase RPCs and Realtime channel.
 const ID = /^[a-f0-9]{32}$/;
 const TOKEN = /^[a-f0-9]{64}$/;
@@ -10,6 +11,10 @@ const digest = async token => Array.from(new Uint8Array(await crypto.subtle.dige
 
 function validateSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) || encoder.encode(JSON.stringify(snapshot)).length > 500000) throw new Error('无效或过大的方案');
+  if (snapshot.kind === 'typography') {
+    if (!validType(snapshot)) throw new Error('字号方案格式不正确');
+    return snapshot;
+  }
   if (!Array.isArray(snapshot.aimeBoard?.modules) || snapshot.aimeBoard.modules.length > 60 || snapshot.aimeBoard.modules.some(module => !module || !/^[A-Za-z0-9_-]{1,80}$/.test(module.id) || !/^[A-Za-z0-9_-]{1,80}$/.test(module.type))) throw new Error('无效的 Aime 图表');
   for (const name of ['baseline', 'draft']) {
     const palette = snapshot[name];
@@ -33,15 +38,17 @@ async function readBody(request) {
 export class PaletteSession {
   constructor(ctx, env) { this.ctx = ctx; this.env = env; this.queue = Promise.resolve(); }
   async index(record) {
+    const type = record.snapshot.kind === 'typography';
+    const table = type ? 'typography_sessions' : 'palette_sessions';
     await this.env.INDEX_DB.prepare(`
-      INSERT INTO palette_sessions (id, name, updated_at, revision, backup_revision, preview_url, snapshot_json)
+      INSERT INTO ${table} (id, name, updated_at, revision, backup_revision, preview_url, snapshot_json)
       VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at,
         revision = excluded.revision, backup_revision = excluded.backup_revision, snapshot_json = excluded.snapshot_json
-      WHERE excluded.revision >= palette_sessions.revision
-        AND excluded.backup_revision >= palette_sessions.backup_revision
-    `).bind(record.id, record.snapshot.draft.name, record.updatedAt, record.revision,
-      record.backup?.revision || 0, 'https://xin-deep.github.io/ainvest-chart-color-lab/aime.html?live=' + record.id,
+      WHERE excluded.revision >= ${table}.revision
+        AND excluded.backup_revision >= ${table}.backup_revision
+    `).bind(record.id, type ? record.snapshot.name : record.snapshot.draft.name, record.updatedAt, record.revision,
+      record.backup?.revision || 0, 'https://xin-deep.github.io/ainvest-chart-color-lab/' + (type ? 'typography' : 'aime') + '.html?live=' + record.id,
       JSON.stringify(record.snapshot)).run();
   }
   async save(record) {
@@ -52,7 +59,7 @@ export class PaletteSession {
   async fetch(request) {
     const url = new URL(request.url), method = request.method;
     try {
-      if (url.pathname === '/internal/create' && method === 'POST') return this.serial(async () => {
+      if (url.pathname === '/internal/create' && method === 'POST') return await this.serial(async () => {
         if (await this.ctx.storage.get('record')) return failure(409, '方案已存在');
         const input = await readBody(request);
         if (!ID.test(input.id) || !TOKEN.test(input.editToken)) return failure(400, '无效的方案或编辑凭证');
@@ -60,7 +67,7 @@ export class PaletteSession {
         await this.save(record);
         return json(publicRecord(record), 201);
       });
-      if (url.pathname === '/internal/import' && method === 'POST') return this.serial(async () => {
+      if (url.pathname === '/internal/import' && method === 'POST') return await this.serial(async () => {
         const input = await readBody(request);
         if (!ID.test(input.id) || !TOKEN.test(input.editHash) || !Number.isSafeInteger(input.revision) || input.revision < 1) return failure(400, '导入记录无效');
         validateSnapshot(input.snapshot);
@@ -82,6 +89,10 @@ export class PaletteSession {
         return json({ ok: true });
       }
       if (url.pathname === '/record' && method === 'GET') return json(publicRecord(record));
+      if (url.pathname === '/backup' && record.snapshot.kind === 'typography') {
+        const token = request.headers.get('authorization')?.replace(/^Bearer /, '') || '';
+        if (!TOKEN.test(token) || await digest(token) !== record.editHash) return failure(403, '仅编辑者可访问备份');
+      }
       if (url.pathname === '/backup' && method === 'GET') return json(record.backup || { revision: 0, data: null });
       if (url.pathname === '/events' && method === 'GET') {
         if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return failure(426, '需要 WebSocket 连接');
@@ -90,23 +101,25 @@ export class PaletteSession {
         server.send(JSON.stringify(publicRecord(record)));
         return new Response(null, { status: 101, webSocket: client });
       }
-      if (url.pathname === '/record' && method === 'PUT') return this.serial(async () => {
+      if (url.pathname === '/record' && method === 'PUT') return await this.serial(async () => {
         const token = request.headers.get('authorization')?.replace(/^Bearer /, '') || '';
         if (!TOKEN.test(token) || await digest(token) !== record.editHash) return failure(403, '此链接只读，没有编辑权限');
         const input = await readBody(request), latest = await this.ctx.storage.get('record');
         if (input.revision !== latest.revision) return failure(409, '其他编辑页已更新方案，为避免覆盖已暂停同步');
+        if ((latest.snapshot.kind === 'typography') !== (input.snapshot?.kind === 'typography')) return failure(400, '方案类型不一致');
         latest.snapshot = validateSnapshot(input.snapshot); latest.revision++; latest.updatedAt = new Date().toISOString(); latest.origin = 'cloudflare';
         await this.save(latest);
         const payload = JSON.stringify(publicRecord(latest));
         for (const socket of this.ctx.getWebSockets()) { try { socket.send(payload); } catch { /* Disconnected viewers reconnect and fetch. */ } }
         return json(publicRecord(latest));
       });
-      if (url.pathname === '/backup' && method === 'PUT') return this.serial(async () => {
+      if (url.pathname === '/backup' && method === 'PUT') return await this.serial(async () => {
         const token = request.headers.get('authorization')?.replace(/^Bearer /, '') || '';
         if (!TOKEN.test(token) || await digest(token) !== record.editHash) return failure(403, '此链接只读，没有编辑权限');
         const input = await readBody(request), latest = await this.ctx.storage.get('record');
         if (input.revision !== (latest.backup?.revision || 0)) return failure(409, '备份已被其他页面更新');
         if (!input.data || typeof input.data !== 'object' || Array.isArray(input.data) || encoder.encode(JSON.stringify(input.data)).length > 1000000) return failure(400, '无效或过大的备份');
+        if (record.snapshot.kind === 'typography' && (!Array.isArray(input.data.plans) || !input.data.plans.length || !input.data.plans.every(validType))) return failure(400, '无效的字号备份');
         latest.backup = { revision: input.revision + 1, data: input.data, updatedAt: new Date().toISOString() }; latest.origin = 'cloudflare';
         await this.save(latest);
         return json({ revision: latest.backup.revision, updatedAt: latest.backup.updatedAt });
@@ -124,7 +137,7 @@ export class PaletteRegistry {
   serial(action) { const task = this.queue.then(action); this.queue = task.catch(() => {}); return task; }
   async fetch(request) {
     if (request.method !== 'POST') return failure(405, '不支持此操作');
-    return this.serial(async () => {
+    return await this.serial(async () => {
       try {
         if (new URL(request.url).pathname === '/imported') {
           await this.ctx.storage.put('total', (await this.ctx.storage.get('total') || 0) + 1);
