@@ -1,4 +1,4 @@
-import { validType } from '../dist/lib/typography.js';
+import { validType, validSharedType } from '../dist/lib/typography.js';
 // GitHub Pages stays the frontend. This Worker replaces the Supabase RPCs and Realtime channel.
 const ID = /^[a-f0-9]{32}$/;
 const TOKEN = /^[a-f0-9]{64}$/;
@@ -12,7 +12,7 @@ const digest = async token => Array.from(new Uint8Array(await crypto.subtle.dige
 function validateSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) || encoder.encode(JSON.stringify(snapshot)).length > 500000) throw new Error('无效或过大的方案');
   if (snapshot.kind === 'typography') {
-    if (!validType(snapshot)) throw new Error('字号方案格式不正确');
+    if (!validSharedType(snapshot)) throw new Error('字号方案格式不正确');
     return snapshot;
   }
   if (!Array.isArray(snapshot.aimeBoard?.modules) || snapshot.aimeBoard.modules.length > 60 || snapshot.aimeBoard.modules.some(module => !module || !/^[A-Za-z0-9_-]{1,80}$/.test(module.id) || !/^[A-Za-z0-9_-]{1,80}$/.test(module.type))) throw new Error('无效的 Aime 图表');
@@ -89,7 +89,7 @@ export class PaletteSession {
         return json({ ok: true });
       }
       if (url.pathname === '/record' && method === 'GET') return json(publicRecord(record));
-      if (url.pathname === '/backup' && record.snapshot.kind === 'typography') {
+      if (url.pathname === '/backup' && method !== 'GET' && record.snapshot.kind === 'typography') {
         const token = request.headers.get('authorization')?.replace(/^Bearer /, '') || '';
         if (!TOKEN.test(token) || await digest(token) !== record.editHash) return failure(403, '仅编辑者可访问备份');
       }

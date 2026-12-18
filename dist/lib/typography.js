@@ -237,6 +237,16 @@ function exact(obj, keys) {
   );
 }
 export function validType(s) {
+  if (s && ('locked' in s || 'hidden' in s || 'id' in s)) {
+    const { locked, hidden, id, ...base } = s;
+    return (
+      (id === undefined ||
+        (typeof id === 'string' && /^[a-f0-9]{32}$/.test(id))) &&
+      (locked === undefined || typeof locked === 'boolean') &&
+      (hidden === undefined || typeof hidden === 'boolean') &&
+      validType(base)
+    );
+  }
   return (
     exact(s, ['kind', 'name', 'app', 'web']) &&
     s.kind === 'typography' &&
@@ -267,5 +277,21 @@ export function validType(s) {
             })
         )
     )
+  );
+}
+
+export function validSharedType(snapshot) {
+  if (validType(snapshot)) return true;
+  return (
+    exact(snapshot, ['kind', 'name', 'plans', 'active']) &&
+    snapshot.kind === 'typography' &&
+    typeof snapshot.name === 'string' &&
+    Array.isArray(snapshot.plans) &&
+    snapshot.plans.length > 0 &&
+    snapshot.plans.length <= 100 &&
+    snapshot.plans.every(validType) &&
+    Number.isInteger(snapshot.active) &&
+    snapshot.active >= 0 &&
+    snapshot.active < snapshot.plans.length
   );
 }

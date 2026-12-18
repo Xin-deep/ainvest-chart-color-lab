@@ -96,10 +96,11 @@
                 <span class="section-label">Backup / 云端备份</span>
               </div>
               <p class="editor-footnote">
-                备份全部 App 和 Web 方案，分享页仅显示当前方案。
+                创建固定链接后，全部 App 和 Web
+                方案会自动备份。分享页展示未隐藏的方案。
               </p>
               <div class="workbench-actions">
-                <button class="button primary" id="backup">备份全部</button
+                <button class="button primary" id="backup">立即备份</button
                 ><button class="button" id="restore">恢复方案</button>
               </div>
             </section>
@@ -112,7 +113,17 @@
     </main>
     <dialog id="modal">
       <form method="dialog">
-        <div class="modal-heading"><h2 id="heading"></h2></div>
+        <div class="modal-heading">
+          <h2 id="heading"></h2>
+          <button
+            type="button"
+            class="icon-button"
+            id="modalClose"
+            aria-label="关闭"
+          >
+            <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
         <p id="message"></p>
         <input
           id="name"
