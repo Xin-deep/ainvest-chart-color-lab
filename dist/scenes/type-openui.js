@@ -9,6 +9,11 @@ const styleUrl = new URL(
 const response = await fetch(styleUrl);
 if (!response.ok) throw new Error('Could not load OpenUI component styles');
 sheet.replaceSync(await response.text());
+// Lab-only marker for the text role being edited; kept out of the original CSS.
+const labSheet = new CSSStyleSheet();
+labSheet.replaceSync(
+  '.type-role-selected{outline:1px dashed #5268de;outline-offset:2px;border-radius:2px}'
+);
 
 const roleSelectors = [
   ['uiQuote', 'blockquote'],
@@ -54,7 +59,7 @@ export function openUiExamples(parent, names) {
     section.className = 'openui-block';
     section.dataset.component = name;
     const shadow = section.attachShadow({ mode: 'open' });
-    shadow.adoptedStyleSheets = [sheet];
+    shadow.adoptedStyleSheets = [sheet, labSheet];
     shadow.innerHTML = fragments[name].join('');
     assignRoles(shadow);
     for (const img of shadow.querySelectorAll('img')) {

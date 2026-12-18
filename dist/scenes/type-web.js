@@ -15,6 +15,82 @@ const conversation = [
   'My read: the strongest names today are still the AI infrastructure and data-center supply-chain stocks, not the biggest tech names. The tape is still rewarding companies tied to AI hardware and data-center buildout, while hyperscalers are getting sold on "AI spending anxiety." reuters.com.Using a simple screen for large-cap stocks with the biggest same-day price moves, the strongest momentum names include SMCI, UMC, COHR, MU, GLW, VRT, CIEN, ON, ASX, and TSEM.',
 ];
 
+const answers = [
+  ['question', 'How is Northwind Systems performing?'],
+  ['step', 'Searched the web'],
+  ['ui', 'EntityHeader'],
+  ['h2', 'Quarter at a glance'],
+  [
+    'body',
+    'Revenue growth remains strong, although profitability is under pressure.',
+  ],
+  ['ui', 'KeyTakeaways'],
+  ['h3', 'Financial performance'],
+  [
+    'body',
+    'Looking more closely at the financials, revenue has increased substantially while free cash flow remains flat. Most of the top-line gain came from the cloud segment, where new enterprise contracts lifted bookings for a third straight quarter. Hardware sales were roughly unchanged, and the services business absorbed most of the higher wage costs, which is where the margin squeeze shows up.',
+  ],
+  ['ui', 'MetricGrid'],
+  ['body', 'For context, the company profile:'],
+  ['ui', 'KeyValueList'],
+  ['h3', 'Balance sheet health'],
+  [
+    'body',
+    'The underlying financial health is mixed. Cash flow is holding up, but leverage and receivables deserve attention.',
+  ],
+  ['list', 'Operating cash flow covered capital spending 1.6 times.'],
+  ['list', 'Days sales outstanding rose from 48 to 61.'],
+  ['ui', 'CheckList'],
+  ['body', 'Several factors could explain the recent move in the share price.'],
+  ['ui', 'DriverList'],
+  [
+    'body',
+    'Taken together, the business is growing faster than its peers, but investors are paying closer attention to how much of that growth turns into cash. If the next quarter shows receivables coming back down and margins stabilising, the recent sell-off could look overdone; if not, the market may keep pricing in slower earnings growth for the rest of the year.',
+  ],
+  ['question', 'How should I evaluate the alternatives?'],
+  ['step', 'Read 2 files'],
+  [
+    'body',
+    'Start with the investment characteristics that matter most, including returns, liquidity, fees and risk.',
+  ],
+  ['ui', 'TopicCards'],
+  ['h2', 'Comparing strategies'],
+  ['body', 'Higher growth comes with wider drawdowns.'],
+  ['ui', 'RecordCards'],
+  [
+    'body',
+    'The right choice also depends on whether you prioritize reducing debt or investing the available cash.',
+  ],
+  ['ui', 'OptionCompare'],
+  ['h3', 'What to watch'],
+  ['list', 'The central bank rate decision next Wednesday.'],
+  ['list', 'Monthly inflation data, due the following week.'],
+  ['list', 'Quarterly earnings from the two largest competitors.'],
+  ['ui', 'EventTimeline'],
+  ['body', 'If you decide to proceed, the next steps are straightforward.'],
+  ['ui', 'Steps'],
+  [
+    'body',
+    'Before committing, check that the product is suitable for your investment and risk profile. Funds that look similar on returns can differ a lot in how they are built: some hold a few dozen large companies, others spread across hundreds of smaller names, and fees can eat a noticeable share of the gain over ten years or more.',
+  ],
+  ['ui', 'Flow'],
+  ['question', 'Can you show me some examples of images and executive comments?'],
+  [
+    'body',
+    'This NASA photograph shows the Earth from space, with Africa and the Indian Ocean in view.',
+  ],
+  ['ui', 'Image'],
+  ['h3', 'Product line-up'],
+  ['body', 'Here are the Model 3 and Model Y side by side.'],
+  ['ui', 'MediaGallery'],
+  [
+    'body',
+    'An executive comment can also provide useful context. Here is an illustrative quotation from a sample earnings call.',
+  ],
+  ['ui', 'QuoteCard'],
+  ['body', 'The tone was confident, but guidance stayed cautious.'],
+];
+
 export function webConversation(article, device = 'web') {
   const app = device === 'app';
   article.classList.add('web-chat');
@@ -28,98 +104,12 @@ export function webConversation(article, device = 'web') {
     parent.append(el);
     return el;
   }
-  line(article, 'question', 'How is Northwind Systems performing?');
-  openUiExamples(article, ['EntityHeader']);
-  line(
-    article,
-    'body',
-    'Revenue growth remains strong, although profitability is under pressure. Here are the key points from the latest period.'
-  );
-  openUiExamples(article, ['KeyTakeaways']);
-  line(
-    article,
-    'body',
-    'Looking more closely at the financials, revenue has increased substantially while free cash flow remains flat.'
-  );
-  openUiExamples(article, ['MetricGrid']);
-  line(
-    article,
-    'body',
-    'For context, the company profile helps put these figures into perspective.'
-  );
-  openUiExamples(article, ['KeyValueList']);
-  line(
-    article,
-    'body',
-    'The underlying financial health is mixed. Cash flow is holding up, but leverage and receivables deserve attention.'
-  );
-  openUiExamples(article, ['CheckList']);
-  line(
-    article,
-    'body',
-    'Several factors could explain the recent move in the share price.'
-  );
-  openUiExamples(article, ['DriverList']);
-  line(article, 'question', 'How should I evaluate the alternatives?');
-  line(
-    article,
-    'body',
-    'Start with the investment characteristics that matter most, including returns, liquidity, fees and risk.'
-  );
-  openUiExamples(article, ['TopicCards']);
-  line(
-    article,
-    'body',
-    'A comparison of sample strategies shows the trade-offs between higher growth and more stable returns.'
-  );
-  openUiExamples(article, ['RecordCards']);
-  line(
-    article,
-    'body',
-    'The right choice also depends on whether you prioritize reducing debt or investing the available cash.'
-  );
-  openUiExamples(article, ['OptionCompare']);
-  line(
-    article,
-    'body',
-    'Keep an eye on these upcoming macroeconomic events as you review the decision.'
-  );
-  openUiExamples(article, ['EventTimeline']);
-  line(
-    article,
-    'body',
-    'If you decide to proceed, the next steps are straightforward.'
-  );
-  openUiExamples(article, ['Steps']);
-  line(
-    article,
-    'body',
-    'Before committing, check that the product is suitable for your investment and risk profile.'
-  );
-  openUiExamples(article, ['Flow']);
-  line(
-    article,
-    'question',
-    'Can you show me some examples of images and executive comments?'
-  );
-  line(
-    article,
-    'body',
-    'This NASA photograph shows the Earth from space, with Africa and the Indian Ocean in view.'
-  );
-  openUiExamples(article, ['Image']);
-  line(
-    article,
-    'body',
-    'For a side-by-side look at two products, here are photographs of the Model 3 and Model Y.'
-  );
-  openUiExamples(article, ['MediaGallery']);
-  line(
-    article,
-    'body',
-    'An executive comment can also provide useful context. Here is an illustrative quotation from a sample earnings call.'
-  );
-  openUiExamples(article, ['QuoteCard']);
+  // Mock answer with uneven rhythm: headings, short lines, long paragraphs and
+  // lists sit between the OpenUI components, as they do in real answers.
+  for (const [kind, content] of answers) {
+    if (kind === 'ui') openUiExamples(article, [content]);
+    else line(article, kind, content);
+  }
   line(article, 'question', 'How about aapl');
   conversation.forEach((text, i) =>
     line(article, i % 2 ? 'body' : 'step', text)
