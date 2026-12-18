@@ -31,7 +31,7 @@ import {
   saveBackupRevision,
 } from './lib/live-sync.js';
 
-const VERSION = '0.29.0';
+const VERSION = '0.29.1';
 
 const $ = (id) => document.getElementById(id);
 const key = 'ainvest:typography:v1';
@@ -684,9 +684,13 @@ const backupNote = () =>
     ok: '已备份到云端。清空本地或换电脑后，打开编辑链接就能找回，所以编辑链接不要外传。',
     retrying: '备份暂时失败，正在重试。',
     conflict: '另一个页面更新了备份，这里已暂停备份，刷新后会合并。',
+    rejected: '最近的修改还没有备份到云端，目前只存在这个浏览器里。',
     off: '云端备份还没开启，字号方案目前只存在这个浏览器里。',
   })[backupState] || '云端备份暂不可用，字号方案目前只存在这个浏览器里。';
-const canBackup = () => ['ok', 'retrying'].includes(backupState);
+const canBackup = () => ['ok', 'retrying', 'rejected'].includes(backupState);
+// Sending the same data again cannot help here; the next edit tries once more.
+const rejectedNote =
+  '同步服务不接受当前方案格式，修改已保存在本机。需要先更新同步服务（Worker）。';
 function queueBackup() {
   if (!session || paused || !canBackup()) return;
   backupPending = true;
@@ -701,7 +705,10 @@ async function flushBackup() {
     epoch = generation,
     json = JSON.stringify({ plans, active, editToken: owner.token });
   backupPending = false;
-  if (json === backupJSON) return;
+  if (json === backupJSON) {
+    backupState = 'ok';
+    return;
+  }
   backupBusy = true;
   try {
     const result = await client.saveBackup(
@@ -724,12 +731,13 @@ async function flushBackup() {
       backupState = 'conflict';
       toast('另一个页面更新了备份，这里已暂停备份；刷新后会合并');
     } else if (error.status === 503) backupState = 'off';
+    else if (error.status === 400) backupState = 'rejected';
     else {
       backupState = 'retrying';
       backupPending = true;
       backupTimer = setTimeout(flushBackup, 5000);
     }
-    status(backupNote());
+    status(backupState === 'rejected' ? rejectedNote : backupNote());
   } finally {
     backupBusy = false;
     if (backupPending && !paused && !backupTimer) queueBackup();
@@ -771,6 +779,12 @@ async function sync() {
       if (epoch !== generation) return;
       pending = true;
       if ([403, 409].includes(error.status)) recovery('同步冲突，已暂停同步');
+      else if (error.status === 400) {
+        backupState = 'rejected';
+        dot('disconnected');
+        status(rejectedNote);
+        error.message = rejectedNote;
+      }
       else {
         dot('disconnected');
         status('暂未同步，正在重试');
@@ -1040,31 +1054,48 @@ function shareDialog(title, description) {
   header.append(heading, close);
   dialog.append(header, paragraph);
   dialog.addEventListener('close', () => dialog.remove());
+  dialog.addEventListener('click', (event) => {
+    if (event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (
+      event.clientX < box.left ||
+      event.clientX > box.right ||
+      event.clientY < box.top ||
+      event.clientY > box.bottom
+    )
+      dialog.close();
+  });
   document.body.append(dialog);
   dialog.showModal();
   return dialog;
 }
-function shareButton(dialog, label, action, primary = false) {
+function shareNote(dialog, text) {
+  const note = document.createElement('p');
+  note.className = 'editor-footnote';
+  note.textContent = text;
+  dialog.append(note);
+}
+function shareButton(parent, label, action, primary = false) {
   const button = document.createElement('button');
   button.className = 'button' + (primary ? ' primary' : '');
   button.textContent = label;
   button.onclick = async () => {
+    const dialog = button.closest('dialog');
+    dialog.querySelector('.inline-error')?.remove();
     button.disabled = true;
     try {
       await action();
     } catch (error) {
-      let message = dialog.querySelector('[role=status]');
-      if (!message) {
-        message = document.createElement('p');
-        message.setAttribute('role', 'status');
-        dialog.append(message);
-      }
+      const message = document.createElement('div');
+      message.className = 'inline-error';
+      message.setAttribute('role', 'alert');
       message.textContent = error.message;
+      button.after(message);
     } finally {
       button.disabled = false;
     }
   };
-  dialog.append(button);
+  parent.append(button);
 }
 function showShareUrl(title, description, url) {
   const dialog = shareDialog(title, description);
@@ -1077,25 +1108,29 @@ function showShareUrl(title, description, url) {
   if (session && !url.includes('#snapshot=')) {
     const editUrl = new URL(location.pathname, location.origin);
     editUrl.searchParams.set('edit', session.id);
-    const note = document.createElement('p');
-    note.className = 'editor-footnote';
-    note.textContent =
-      '编辑链接可恢复全部方案（含隐藏方案）及编辑权限，请勿外传。';
+    shareNote(
+      dialog,
+      '编辑链接可恢复全部方案（含隐藏方案）及编辑权限，请勿外传。'
+    );
     const editField = document.createElement('textarea');
     editField.className = 'code-area';
     editField.readOnly = true;
     editField.value = editUrl.href;
     editField.setAttribute('aria-label', '编辑链接');
-    dialog.append(note, editField);
+    dialog.append(editField);
   }
-  shareButton(dialog, '关闭', () => dialog.close());
+  const buttons = document.createElement('div');
+  buttons.className = 'modal-actions';
+  dialog.append(buttons);
+  shareButton(buttons, '关闭', () => dialog.close());
   shareButton(
-    dialog,
+    buttons,
     '复制链接',
     async () => {
       try {
         await navigator.clipboard.writeText(field.value);
-        status('链接已复制');
+        toast('链接已复制');
+        dialog.close();
       } catch {
         field.focus();
         field.select();
@@ -1110,7 +1145,7 @@ function showShareUrl(title, description, url) {
 function openShare() {
   const dialog = shareDialog(
     '分享预览',
-    '固定链接只读，当前字号方案的 App 和 Web 设置会自动同步。手机打开查看 App，电脑可以切换 App 和 Web。'
+    '固定链接只读，未隐藏的字号方案都会自动同步。手机打开只看 App，可以切换字号方案；电脑打开还能切换 App 和 Web。查看者都不能编辑。'
   );
   shareButton(
     dialog,
@@ -1130,12 +1165,12 @@ function openShare() {
     },
     true
   );
-  const note = document.createElement('p');
-  note.className = 'editor-footnote';
-  note.textContent = session
-    ? backupNote()
-    : '同一浏览器复用当前固定链接。创建固定链接后，全部字号方案会自动备份到云端。';
-  dialog.append(note);
+  shareNote(
+    dialog,
+    session
+      ? backupNote()
+      : '同一浏览器会复用上次创建的链接；首次使用才新建。创建后全部字号方案会自动备份到云端。'
+  );
   shareButton(dialog, '分享静态快照', () => {
     const bytes = new TextEncoder().encode(JSON.stringify(current()));
     const url = new URL(location.pathname, location.origin);
@@ -1149,7 +1184,8 @@ function openShare() {
       url.href
     );
   });
-  if (session)
+  shareNote(dialog, '静态快照只包含当前字号方案；后续修改仍需重新分享。');
+  if (session) {
     shareButton(dialog, '复制为新方案', async () => {
       await detachSession();
       plans.push({
@@ -1166,9 +1202,13 @@ function openShare() {
       controls();
       preview();
       dialog.close();
-      status('已生成独立副本，可创建新的固定链接');
+      toast('已生成独立副本，可创建新的固定链接');
     });
-  shareButton(dialog, '关闭', () => dialog.close());
+    shareNote(
+      dialog,
+      '生成独立副本，之后可创建新的固定链接，不影响当前链接。'
+    );
+  }
 }
 const actions = {
   async share() {
