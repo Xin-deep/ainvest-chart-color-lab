@@ -10,6 +10,7 @@ import {
   upgradePlan,
   fields,
   validType,
+  validSharedType,
 } from './lib/typography.js';
 import { createCloudflareLiveClient } from './lib/cloudflare-sync.js';
 
@@ -100,6 +101,7 @@ let device = 'web',
   busy = false,
   pending = false;
 const current = () => plans[active];
+const sharedSnapshot = () => ({kind:'typography',name:current().name,plans:structuredClone(plans),active});
 const status = (message, ok = false) => {
   $('status').textContent = message;
   $('status').classList.toggle('ok', ok);
@@ -225,11 +227,10 @@ function controls() {
     button.append(span);
     button.title = p.name;
     button.setAttribute('aria-pressed', active === i);
-    if (!viewer)
-      button.onclick = () => {
+    button.onclick = () => {
         active = i;
         controls();
-        changed();
+        if (viewer) preview(); else changed();
       };
     item.append(button);
     $('plan').append(item);
@@ -352,7 +353,7 @@ async function sync() {
         session.id,
         session.token,
         session.revision,
-        current()
+        sharedSnapshot()
       );
       session.revision = result.revision;
       store();
@@ -428,11 +429,11 @@ async function ensureLink() {
   const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) =>
     x.toString(16).padStart(2, '0')
   ).join('');
-  const { id, revision, snapshot } = await client.create(current(), token);
+  const { id, revision, snapshot } = await client.create(sharedSnapshot(), token);
   session = { id, revision, token, backup: 0 };
   store();
   controls();
-  if (JSON.stringify(current()) !== JSON.stringify(snapshot)) changed();
+  if (JSON.stringify(sharedSnapshot()) !== JSON.stringify(snapshot)) changed();
 }
 function shareDialog(title, description) {
   const dialog = document.createElement('dialog');
@@ -580,8 +581,11 @@ async function start() {
   if (viewer) {
     if (!/^[a-f0-9]{32}$/.test(live)) throw Error('分享地址无效');
     const display = (record) => {
-      if (!validType(record.snapshot)) throw Error('此链接不是字号方案');
-      plans = [upgradePlan(record.snapshot)];
+      if (!validSharedType(record.snapshot)) throw Error('此链接不是字号方案');
+      const previousName = received ? current()?.name : null;
+      plans = (record.snapshot.plans || [record.snapshot]).map(upgradePlan);
+      const chosen = previousName ? plans.findIndex(plan=>plan.name===previousName) : -1;
+      active = chosen >= 0 ? chosen : record.snapshot.active || 0;
       controls();
       received = true;
       preview();
@@ -596,7 +600,7 @@ async function start() {
     const remote = await client.get(session.id);
     if (remote.revision !== session.revision)
       return status('云端版本已变化，已暂停同步，请检查其他编辑页');
-    pending = JSON.stringify(remote.snapshot) !== JSON.stringify(current());
+    pending = JSON.stringify(remote.snapshot) !== JSON.stringify(sharedSnapshot());
     if (pending) await sync();
     else status('已连接 · 自动同步', true);
   }
