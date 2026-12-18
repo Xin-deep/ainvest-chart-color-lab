@@ -3,7 +3,7 @@ function createCloudflareLiveClient(config, { fetcher = fetch, WebSocketClass = 
   const base = config.url;
   const clientKey = 'ainvest-cloudflare-client:' + base;
   async function request(path, options = {}) {
-    const response = await fetcher(base + '/api/sessions' + path, { ...options, cache: 'no-store' });
+    const response = await fetcher(base + '/api/sessions' + path, { ...options, cache: 'no-store', signal: options.signal || AbortSignal.timeout(15000) });
     let data;
     try { data = await response.json(); } catch { throw new Error('同步服务返回了无效的数据'); }
     if (!response.ok) { const error = new Error(data.error || '同步服务暂不可用'); error.status = response.status; throw error; }

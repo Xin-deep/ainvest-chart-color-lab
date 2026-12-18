@@ -16,7 +16,8 @@ import { createCloudflareLiveClient } from './lib/cloudflare-sync.js';
 const $ = (id) => document.getElementById(id);
 const key = 'ainvest:typography:v1';
 const live = new URLSearchParams(location.search).get('live');
-const viewer = live !== null;
+const snapshotHash = location.hash.startsWith('#snapshot=') ? location.hash.slice(10) : null;
+const viewer = live !== null || snapshotHash !== null;
 const mobile = matchMedia(
   '(max-width:760px),(pointer:coarse) and (max-height:500px)'
 );
@@ -107,11 +108,14 @@ const status = (message, ok = false) => {
 const frame = newsFrame();
 const chat = frame.querySelector('.nf-chat');
 let fit = true;
+const minWebWidth = 1440;
 function scaleWeb() {
   if (!frame.isConnected) return;
-  const zoom = fit ? Math.min(1, $('boards').clientWidth / 1920) : 1;
+  const { clientWidth, clientHeight } = $('boards');
+  const zoom = fit ? Math.min(1, clientWidth / minWebWidth) : 1;
   frame.style.zoom = zoom;
-  frame.style.height = Math.max(900, $('boards').clientHeight / zoom) + 'px';
+  frame.style.width = Math.max(minWebWidth, clientWidth / zoom) + 'px';
+  frame.style.height = Math.max(540, clientHeight / zoom) + 'px';
   $('fit').textContent = '适应窗口 ' + Math.round(zoom * 100) + '%';
   for (const id of ['fit', 'actual']) {
     $(id).classList.toggle('active', fit === (id === 'fit'));
@@ -125,7 +129,7 @@ for (const mode of ['fit', 'actual'])
     scaleWeb();
     $('boards').scrollLeft = fit
       ? 0
-      : Math.max(0, 428 - $('boards').clientWidth / 2);
+      : Math.min(228, Math.max(0, minWebWidth - $('boards').clientWidth));
   };
 function preview() {
   const side = mobile.matches ? 'app' : device;
@@ -319,7 +323,7 @@ function controls() {
     row.append(label, range, number);
     $('fields').append(row);
   }
-  $('share').textContent = session ? '复制固定链接' : '创建固定链接';
+  $('share').textContent = '分享预览';
 }
 function store() {
   checkTab();
@@ -430,18 +434,81 @@ async function ensureLink() {
   controls();
   if (JSON.stringify(current()) !== JSON.stringify(snapshot)) changed();
 }
+function shareDialog(title, description) {
+  const dialog = document.createElement('dialog');
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  const paragraph = document.createElement('p');
+  paragraph.textContent = description;
+  dialog.append(heading, paragraph);
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+function shareButton(dialog, label, action, primary = false) {
+  const button = document.createElement('button');
+  button.className = 'button' + (primary ? ' primary' : '');
+  button.textContent = label;
+  button.onclick = async () => {
+    button.disabled = true;
+    try { await action(); }
+    catch (error) {
+      let message = dialog.querySelector('[role=status]');
+      if (!message) { message = document.createElement('p'); message.setAttribute('role','status'); dialog.append(message); }
+      message.textContent = error.message;
+    } finally { button.disabled = false; }
+  };
+  dialog.append(button);
+}
+function showShareUrl(title, description, url) {
+  const dialog = shareDialog(title, description);
+  const field = document.createElement('textarea');
+  field.className = 'code-area';
+  field.readOnly = true;
+  field.value = url;
+  field.setAttribute('aria-label','预览链接');
+  dialog.append(field);
+  shareButton(dialog, '关闭', () => dialog.close());
+  shareButton(dialog, '复制链接', async () => {
+    await navigator.clipboard.writeText(field.value);
+    status('链接已复制');
+  }, true);
+  field.focus(); field.select();
+}
+function openShare() {
+  const dialog = shareDialog('分享预览', '固定链接只读，当前字号方案的 App 和 Web 设置会自动同步。手机打开查看 App，电脑可以切换 App 和 Web。');
+  shareButton(dialog, session ? '复制固定链接' : '获取固定链接', async () => {
+    if (!client) throw Error('同步服务未就绪');
+    await ensureLink();
+    await sync();
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('live',session.id);
+    dialog.close();
+    showShareUrl('固定只读链接', '发给其他人，手机和电脑都能打开。当前浏览器调整字号后，查看页面会自动更新。', url.href);
+  }, true);
+  const note = document.createElement('p');
+  note.className = 'editor-footnote';
+  note.textContent = '同一浏览器复用当前固定链接。全部字号方案可通过云端备份保存。';
+  dialog.append(note);
+  shareButton(dialog, '分享静态快照', () => {
+    const bytes = new TextEncoder().encode(JSON.stringify(current()));
+    const url = new URL(location.pathname,location.origin);
+    url.hash = 'snapshot=' + btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
+    dialog.close();
+    showShareUrl('静态快照链接','这是分享时的字号快照，后续修改请重新分享。',url.href);
+  });
+  if (session) shareButton(dialog, '复制为新方案', () => {
+    plans.push({...structuredClone(current()),name:current().name+' · 副本'});
+    active=plans.length-1; session=null; comparison=null;
+    store();controls();preview();dialog.close();
+    status('已生成独立副本，可创建新的固定链接');
+  });
+  shareButton(dialog,'关闭',()=>dialog.close());
+}
 const actions = {
   async share() {
-    await ensureLink();
-    const url = new URL(location.pathname, location.origin);
-    url.searchParams.set('live', session.id);
-    try {
-      await navigator.clipboard.writeText(url.href);
-      status('固定链接已复制 · 仅分享当前方案');
-    } catch {
-      await ask('复制固定链接', url.href, '选中并复制下方链接', true);
-    }
-    await sync();
+    openShare();
   },
   async backup() {
     await ensureLink();
@@ -482,10 +549,12 @@ for (const [id, action] of Object.entries(actions))
     const disable = (value) =>
       Object.keys(actions).forEach((k) => ($(k).disabled = value));
     disable(true);
+    status(id === 'share' ? '正在创建或读取固定链接…' : '正在处理…');
     try {
       await action();
     } catch (e) {
       status(e.message);
+      await ask('操作失败', undefined, e.message);
     } finally {
       disable(false);
     }
@@ -493,6 +562,12 @@ for (const [id, action] of Object.entries(actions))
 
 let received = false;
 async function start() {
+  if (snapshotHash !== null) {
+    const snapshot = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(snapshotHash), c => c.charCodeAt(0))));
+    if (!validType(snapshot)) throw Error('无效的字号快照');
+    plans=[upgradePlan(snapshot)];active=0;received=true;controls();preview();status('静态快照 · 只读',true);
+    return;
+  }
   if (!viewer) {
     controls();
     preview();
