@@ -11,6 +11,6 @@ const engine = await read('dist/vendor/vis-lab.bundle.js');
 const html = (await read('dist/index.html'))
   .replace('<link rel="stylesheet" href="./styles.css" />', () => `<style>${css}</style>`)
   .replace('<script src="./vendor/vis-lab.bundle.js"></script>', () => `<script>${engine.replaceAll('</script', '<\\/script')}</script>`)
-  .replace('<script type="module" src="./app.js?v=0.29.1"></script>', () => `<script type="module">${code.replaceAll('</script', '<\\/script')}</script>`);
+  .replace('<script type="module" src="./app.js?v=0.29.2"></script>', () => `<script type="module">${code.replaceAll('</script', '<\\/script')}</script>`);
 await writeFile(new URL('preview.html', root), html);
 console.log('已生成离线预览：preview.html');

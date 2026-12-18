@@ -54,6 +54,7 @@ const legacyWebSpecs = {
 };
 
 // Each native component owns only the text styles present in its source markup.
+// One role holds one native size, so text that differs in size is never edited together.
 const componentSpecs = {
   EntityHeader: {
     uiTitle: [12, 600, 16],
@@ -66,6 +67,7 @@ const componentSpecs = {
   MetricGrid: {
     uiLabel: [12, 400, 16],
     uiValue: [16, 600, 16],
+    uiValueSmall: [12, 600, 16],
     uiMeta: [12, 400, 16],
     uiChange: [12, 600, 16],
   },
@@ -75,7 +77,8 @@ const componentSpecs = {
     uiMeta: [12, 400, 16],
   },
   CheckList: {
-    uiBody: [12, 400, 16],
+    uiBody: [14, 400, 20],
+    uiNote: [12, 400, 16],
     uiValue: [12, 600, 16],
     uiTag: [12, 600, 16],
     uiLabel: [14, 600, 20],
@@ -89,14 +92,18 @@ const componentSpecs = {
   TopicCards: { uiLabel: [14, 600, 20], uiBody: [14, 400, 20] },
   RecordCards: {
     uiLabel: [14, 600, 20],
+    uiLabelSmall: [12, 400, 16],
     uiBody: [12, 400, 16],
     uiValue: [22, 600, 26],
+    uiValueSmall: [15, 600, 22],
     uiMeta: [12, 400, 16],
   },
   OptionCompare: {
     uiTitle: [14, 600, 20],
-    uiBody: [12, 400, 16],
+    uiNote: [12, 400, 16],
     uiLabel: [14, 600, 20],
+    uiCount: [12, 400, 16],
+    uiBody: [14, 400, 20],
   },
   EventTimeline: {
     uiMeta: [12, 400, 16],
@@ -105,19 +112,38 @@ const componentSpecs = {
   },
   Steps: {
     uiTag: [12, 400, 16],
-    uiBody: [12, 600, 12],
+    uiBody: [14, 400, 20],
     uiLabel: [14, 600, 20],
   },
-  Flow: { uiMeta: [11, 400, 14], uiBody: [12, 600, 16] },
+  Flow: {
+    uiMeta: [11, 400, 14],
+    uiBody: [12, 600, 16],
+    uiList: [14, 400, 20],
+  },
   Image: { uiMeta: [12, 400, 16] },
-  MediaGallery: { uiMeta: [12, 400, 16] },
+  MediaGallery: { uiLabel: [14, 600, 20], uiMeta: [12, 400, 16] },
   QuoteCard: { uiQuote: [15, 400, 22], uiMeta: [12, 400, 16] },
+};
+const componentLabels = {
+  'MetricGrid.uiValue': '主要数值',
+  'MetricGrid.uiValueSmall': '次要数值',
+  'CheckList.uiNote': '状态统计',
+  'RecordCards.uiLabelSmall': '指标名称',
+  'RecordCards.uiValue': '主要数值',
+  'RecordCards.uiValueSmall': '次要数值',
+  'OptionCompare.uiNote': '选项简介',
+  'OptionCompare.uiCount': '条目数量',
+  'Flow.uiBody': '流程节点',
+  'Flow.uiList': '文字版步骤',
 };
 const componentEntries = Object.entries(componentSpecs).flatMap(
   ([component, specs]) =>
     Object.entries(specs).map(([role, values]) => [
       component + '.' + role,
-      [legacyWebSpecs[role][0], ...values],
+      [
+        componentLabels[component + '.' + role] || legacyWebSpecs[role][0],
+        ...values,
+      ],
     ])
 );
 const componentStyles = Object.fromEntries(componentEntries);
@@ -155,6 +181,25 @@ function appDefaults() {
 }
 function webDefaults() {
   return { ...stylesFor(originalWebSpecs), ...stylesFor(componentStyles) };
+}
+// These roles used to mix sizes and now default to their main text's native size.
+const regrouped = {
+  'CheckList.uiBody': [12, 400, 16],
+  'OptionCompare.uiBody': [12, 400, 16],
+  'Steps.uiBody': [12, 600, 12],
+};
+function regroup(source, target) {
+  if (source['MetricGrid.uiValueSmall']) return;
+  const defaults = stylesFor(componentStyles);
+  for (const [id, [fontSize, fontWeight, lineHeight]] of Object.entries(
+    regrouped
+  )) {
+    if (!source[id]) continue;
+    const before = { fontSize, fontWeight, lineHeight };
+    target[id] = { ...source[id] };
+    for (const [field, value] of Object.entries(before))
+      if (source[id][field] === value) target[id][field] = defaults[id][field];
+  }
 }
 // Keep edits from the original six-role demo without inheriting placeholder defaults.
 export function upgradePlan(plan) {
@@ -196,6 +241,8 @@ export function upgradePlan(plan) {
         migrate(plan.web, web, old, { [shared]: id });
     }
   }
+  regroup(plan.app, app);
+  regroup(plan.web, web);
   return { ...plan, app, web };
 }
 export const fields = {
@@ -236,6 +283,29 @@ function exact(obj, keys) {
     keys.every((k) => Object.hasOwn(obj, k))
   );
 }
+// Component roles may be added or split without redeploying the sync Worker first.
+const COMPONENT_ROLE = /^[A-Za-z]{1,40}\.ui[A-Za-z]{1,30}$/;
+function validRoles(styles, device) {
+  if (!styles || typeof styles !== 'object' || Array.isArray(styles))
+    return false;
+  const keys = Object.keys(styles);
+  const own = keys.filter((key) => !key.includes('.'));
+  const sets =
+    device === 'app'
+      ? [roles, originalAppRoles]
+      : [roles, originalWebSpecs, legacyWebSpecs];
+  return (
+    keys.length <= 300 &&
+    keys.every((key) => !key.includes('.') || COMPONENT_ROLE.test(key)) &&
+    sets.some((set) => {
+      const names = Object.keys(set);
+      return (
+        own.length === names.length &&
+        names.every((name) => Object.hasOwn(styles, name))
+      );
+    })
+  );
+}
 export function validType(s) {
   if (s && ('locked' in s || 'hidden' in s || 'id' in s)) {
     const { locked, hidden, id, ...base } = s;
@@ -255,14 +325,7 @@ export function validType(s) {
     s.name.length <= 60 &&
     ['app', 'web'].every(
       (device) =>
-        (exact(s[device], Object.keys(roles)) ||
-          (device === 'app' &&
-            (exact(s.app, Object.keys(appRoles)) ||
-              exact(s.app, Object.keys(originalAppRoles)))) ||
-          (device === 'web' &&
-            (exact(s.web, Object.keys(webRoles)) ||
-              exact(s.web, Object.keys(legacyWebSpecs)) ||
-              exact(s.web, Object.keys(originalWebSpecs))))) &&
+        validRoles(s[device], device) &&
         Object.values(s[device]).every(
           (style) =>
             exact(style, Object.keys(fields)) &&
