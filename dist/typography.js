@@ -12,7 +12,26 @@ import {
   validType,
   validSharedType,
 } from './lib/typography.js';
-import { createCloudflareLiveClient } from './lib/cloudflare-sync.js';
+import {
+  identify,
+  mergePlans,
+  typographyStorage,
+  exportSession,
+  parseTypeImport,
+  addImported,
+} from './lib/typography-state.js';
+import {
+  LIVE_ID_PATTERN,
+  createEditToken,
+  createLiveClient,
+  discoverSyncBase,
+  readOwner,
+  saveOwner,
+  readBackupRevision,
+  saveBackupRevision,
+} from './lib/live-sync.js';
+
+const VERSION = '0.29.0';
 
 const $ = (id) => document.getElementById(id);
 const key = 'ainvest:typography:v1';
@@ -34,6 +53,10 @@ for (const [id, name] of Object.entries({
   collapse: 'panel',
   open: 'panel',
   editTab: 'sliders',
+  importTab: 'upload',
+  undo: 'undo',
+  redo: 'redo',
+  dropIcon: 'upload',
 }))
   $(id).insertAdjacentHTML('afterbegin', icon(name));
 if (viewer) $('title').textContent = '查看字号';
@@ -43,14 +66,37 @@ function collapse(value) {
 }
 $('collapse').onclick = () => collapse(true);
 $('open').onclick = () => collapse(false);
-function tab(edit) {
-  $('editor').hidden = !edit;
-  $('backups').hidden = edit;
-  $('editTab').classList.toggle('active', edit);
-  $('backupTab').classList.toggle('active', !edit);
+const tabs = { editor: 'editTab', imports: 'importTab', backups: 'backupTab' };
+function tab(shown) {
+  for (const [panel, button] of Object.entries(tabs)) {
+    $(panel).hidden = panel !== shown;
+    $(button).classList.toggle('active', panel === shown);
+  }
 }
-$('editTab').onclick = () => tab(true);
-$('backupTab').onclick = () => tab(false);
+for (const [panel, button] of Object.entries(tabs))
+  $(button).onclick = () => tab(panel);
+let toastTimer;
+function toast(message, action) {
+  const el = $('toast');
+  el.textContent = message;
+  el.classList.toggle('actionable', !!action);
+  if (action) {
+    const button = document.createElement('button');
+    button.className = 'toast-undo';
+    button.textContent = action.label;
+    button.onclick = () => {
+      el.classList.remove('visible');
+      action.run();
+    };
+    el.append(button);
+  }
+  el.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(
+    () => el.classList.remove('visible'),
+    action ? 8000 : 3000
+  );
+}
 function ask(title, initial, message = '', readOnly = false) {
   const modal = $('modal');
   $('heading').textContent = title;
@@ -95,10 +141,6 @@ if (!viewer)
       } catch {}
     }
   });
-const identify = (plan) => ({
-  ...upgradePlan(plan),
-  id: plan.id || crypto.randomUUID().replaceAll('-', ''),
-});
 let plans = saved?.plans?.map(identify) || [identify(defaults())],
   active = saved?.active || 0,
   session = saved?.session;
@@ -106,6 +148,7 @@ let device = 'web',
   role = 'body',
   comparison = null,
   client,
+  base,
   timer,
   busy = false,
   pending = false;
@@ -114,7 +157,12 @@ let generation = 0,
   backupTimer,
   backupBusy = false,
   backupPending = false,
+  backupState = session ? 'ok' : '',
+  backupJSON = '',
+  connecting = false,
+  connected = false,
   paused = false;
+const owners = typographyStorage(localStorage);
 let writeTask = Promise.resolve();
 const current = () => plans[active];
 const sharedSnapshot = () => {
@@ -131,6 +179,53 @@ const status = (message, ok = false) => {
   $('status').textContent = message;
   $('status').classList.toggle('ok', ok);
 };
+// Same three states as the palette lab; hidden while the page has no fixed link.
+const dotLabels = {
+  pending: '正在连接',
+  connected: '已连接',
+  disconnected: '连接已断开',
+};
+function dot(state) {
+  for (const el of document.querySelectorAll('.live-dot')) {
+    el.hidden = !state;
+    for (const name of Object.keys(dotLabels))
+      el.classList.toggle('is-' + name, name === state);
+    el.title = dotLabels[state] || '';
+    el.setAttribute('aria-label', el.title);
+  }
+}
+// Undo covers the open plan's text styles; opening another plan starts over.
+let undoStack = [],
+  redoStack = [],
+  historyId = null;
+const planStyles = (plan) =>
+  structuredClone({ app: plan.app, web: plan.web });
+function remember() {
+  undoStack.push(planStyles(current()));
+  if (undoStack.length > 60) undoStack.shift();
+  redoStack = [];
+}
+function travel(from, to) {
+  if (!from.length || current().locked) return;
+  to.push(planStyles(current()));
+  Object.assign(current(), from.pop());
+  controls();
+  changed();
+}
+function historyState() {
+  if (historyId !== current().id) {
+    historyId = current().id;
+    undoStack = [];
+    redoStack = [];
+  }
+  const locked = !!current().locked,
+    { app, web } = defaults();
+  $('undo').disabled = locked || !undoStack.length;
+  $('redo').disabled = locked || !redoStack.length;
+  $('resetAll').disabled =
+    locked ||
+    JSON.stringify(planStyles(current())) === JSON.stringify({ app, web });
+}
 
 const frame = newsFrame();
 const chat = frame.querySelector('.nf-chat');
@@ -223,9 +318,10 @@ function preview() {
           event.stopPropagation();
           role = id;
           collapse(false);
-          tab(true);
+          tab('editor');
           controls();
-          $('fontSize').focus();
+          markSelection();
+          $('fontSize').focus({ preventScroll: true });
         };
         p.onkeydown = (e) => {
           if (e.key === 'Enter' && !e.target.closest('a')) p.click();
@@ -239,6 +335,30 @@ function preview() {
   }
   if (comparison && !mobile.matches) board(comparison, false);
   board(current(), !viewer && !mobile.matches);
+  markSelection();
+}
+// Outline the component that owns the selected role, and the matching text inside it.
+function markSelection(scroll = false) {
+  const article = $('boards').querySelector('article.editable');
+  if (!article) return;
+  const [component, part] = role.includes('.')
+    ? role.split('.')
+    : [null, role];
+  let target;
+  for (const block of article.querySelectorAll('.openui-block')) {
+    const on = block.dataset.component === component;
+    block.classList.toggle('type-selected', on);
+    for (const node of block.shadowRoot.querySelectorAll('[data-role]'))
+      node.classList.toggle('type-role-selected', on && node.dataset.role === part);
+    if (on) target ||= block;
+  }
+  for (const node of article.querySelectorAll('[data-role]')) {
+    const on = !component && node.dataset.role === part;
+    node.classList.toggle('type-role-selected', on);
+    if (on) target ||= node;
+  }
+  if (scroll && target)
+    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 function controls() {
   $('plan').replaceChildren();
@@ -321,6 +441,7 @@ function controls() {
       b.onclick = () => {
         role = id;
         controls();
+        markSelection(true);
       };
       group.append(b);
     }
@@ -359,17 +480,24 @@ function controls() {
       value: style[k],
       required: true,
     });
+    // One drag or one typed value is one undo step.
+    let recorded = false;
     input.oninput = () => {
-      if (!input.validity.valid) return;
+      if (!input.validity.valid || input.valueAsNumber === style[k]) return;
+      if (!recorded) remember();
+      recorded = true;
       style[k] = input.valueAsNumber;
       range.value = input.value;
+      syncState();
+      historyState();
       if (k === 'fontSize')
         $('roles').querySelector(
           '[aria-pressed=true] .color-value'
         ).textContent = style[k] + ' px';
       changed();
     };
-    input.onchange = () => {
+    input.onchange = range.onchange = () => {
+      recorded = false;
       input.value = style[k];
     };
     number.append(input, k === 'fontWeight' ? '' : 'px');
@@ -377,6 +505,8 @@ function controls() {
     input.disabled = range.disabled = !!current().locked;
     $('fields').append(row);
   }
+  syncState();
+  historyState();
   $('reset').disabled = $('rename').disabled = !!current().locked;
   $('share').textContent = '分享预览';
 }
@@ -389,6 +519,45 @@ function movePlan(id, target) {
   active = plans.findIndex((plan) => plan.id === selected);
   controls();
   changed();
+}
+function deletePlan(index) {
+  const selected = current().id;
+  const [plan] = plans.splice(index, 1);
+  const removed = { plan, index };
+  if (plan.id === selected) removed.history = [undoStack, redoStack];
+  if (!plans.length) {
+    plans = [identify(defaults())];
+    removed.placeholder = JSON.stringify(plans[0]);
+  }
+  if (plans.every((p) => p.hidden)) {
+    plans[0].hidden = false;
+    removed.shown = plans[0].id;
+  }
+  active = Math.max(
+    0,
+    plans.findIndex((p) => p.id === selected)
+  );
+  toast('已删除方案', { label: '撤销删除', run: () => undoDelete(removed) });
+}
+function undoDelete({ plan, index, history, placeholder, shown }) {
+  if (paused || plans.some((p) => p.id === plan.id)) return;
+  let selected = current().id;
+  if (plans.length === 1 && JSON.stringify(plans[0]) === placeholder) plans = [];
+  const revealed = plans.find((p) => p.id === shown);
+  if (revealed && !plan.hidden) revealed.hidden = true;
+  plans.splice(Math.min(index, plans.length), 0, plan);
+  if (history) {
+    selected = plan.id;
+    historyId = plan.id;
+    [undoStack, redoStack] = history;
+  }
+  active = Math.max(
+    0,
+    plans.findIndex((p) => p.id === selected)
+  );
+  controls();
+  changed();
+  toast('已恢复方案');
 }
 let planMenu;
 function openPlanMenu(index, x, y) {
@@ -431,18 +600,7 @@ function openPlanMenu(index, x, y) {
   );
   action(
     '删除',
-    async () => {
-      if (!(await ask('删除方案', undefined, '确定删除 ' + plan.name + '？')))
-        return;
-      const selected = current().id;
-      plans.splice(index, 1);
-      if (!plans.length) plans = [identify(defaults())];
-      if (plans.every((p) => p.hidden)) plans[0].hidden = false;
-      active = Math.max(
-        0,
-        plans.findIndex((plan) => plan.id === selected)
-      );
-    },
+    () => deletePlan(index),
     !!plan.locked
   );
   document.body.append(menu);
@@ -464,6 +622,7 @@ function store() {
   lastSaved = next;
 }
 function changed() {
+  if (session) session.dirty = true;
   store();
   preview();
   status('已保存到本机', true);
@@ -475,6 +634,7 @@ function changed() {
 }
 function recovery(message) {
   paused = true;
+  dot('disconnected');
   status(message);
   const footer = $('status').parentElement;
   footer.querySelectorAll('button').forEach((button) => button.remove());
@@ -485,7 +645,14 @@ function recovery(message) {
     button.onclick = action;
     footer.append(button);
   };
-  add('重新载入', () => location.reload());
+  add('重新载入', () => {
+    // Choosing to reload accepts the cloud version.
+    if (session) session.dirty = false;
+    try {
+      store();
+    } catch {}
+    location.reload();
+  });
   add('复制为新方案', async () => {
     await detachSession();
     plans = plans.map((plan) => ({
@@ -509,40 +676,60 @@ async function detachSession() {
   await writeTask.catch(() => {});
   while (backupBusy) await new Promise((resolve) => setTimeout(resolve, 20));
   session = null;
+  backupState = backupJSON = '';
+  dot('');
 }
+const backupNote = () =>
+  ({
+    ok: '已备份到云端。清空本地或换电脑后，打开编辑链接就能找回，所以编辑链接不要外传。',
+    retrying: '备份暂时失败，正在重试。',
+    conflict: '另一个页面更新了备份，这里已暂停备份，刷新后会合并。',
+    off: '云端备份还没开启，字号方案目前只存在这个浏览器里。',
+  })[backupState] || '云端备份暂不可用，字号方案目前只存在这个浏览器里。';
+const canBackup = () => ['ok', 'retrying'].includes(backupState);
 function queueBackup() {
-  if (!session || paused) return;
+  if (!session || paused || !canBackup()) return;
   backupPending = true;
   clearTimeout(backupTimer);
   backupTimer = setTimeout(flushBackup, 1000);
 }
 async function flushBackup() {
   backupTimer = null;
-  if (!session || paused || backupBusy || !backupPending) return;
+  if (!session || paused || backupBusy || !backupPending || !canBackup())
+    return;
   const owner = session,
-    epoch = generation;
-  backupBusy = true;
+    epoch = generation,
+    json = JSON.stringify({ plans, active, editToken: owner.token });
   backupPending = false;
+  if (json === backupJSON) return;
+  backupBusy = true;
   try {
     const result = await client.saveBackup(
       owner.id,
       owner.token,
       owner.backup || 0,
-      { plans: structuredClone(plans), active, editToken: owner.token }
+      JSON.parse(json)
     );
     if (epoch !== generation) return;
     owner.backup = result.revision;
+    backupJSON = json;
+    backupState = 'ok';
+    saveBackupRevision(owners, base, owner.id, result.revision);
     store();
     status('已同步 · 已自动备份', true);
   } catch (error) {
-    if (epoch !== generation) return;
-    backupPending = true;
-    if ([403, 409].includes(error.status))
-      recovery('云端备份冲突，请重新载入或复制方案');
+    if (epoch !== generation || document.querySelector('main').inert) return;
+    // Backups pause on their own; the fixed link keeps syncing.
+    if (error.status === 409) {
+      backupState = 'conflict';
+      toast('另一个页面更新了备份，这里已暂停备份；刷新后会合并');
+    } else if (error.status === 503) backupState = 'off';
     else {
-      status('备份暂时失败，正在重试');
+      backupState = 'retrying';
+      backupPending = true;
       backupTimer = setTimeout(flushBackup, 5000);
     }
+    status(backupNote());
   } finally {
     backupBusy = false;
     if (backupPending && !paused && !backupTimer) queueBackup();
@@ -555,7 +742,7 @@ async function sync() {
     if (pending) return sync();
     return;
   }
-  if (!session || !client || !pending) return;
+  if (!session || !client || !pending || connecting) return;
   busy = true;
   const owner = session,
     epoch = generation;
@@ -572,9 +759,11 @@ async function sync() {
         );
         if (epoch !== generation) return;
         owner.revision = result.revision;
+        owner.dirty = pending;
         store();
       }
       if (epoch === generation) {
+        dot('connected');
         status('已同步 · 查看页面自动更新', true);
         queueBackup();
       }
@@ -583,6 +772,7 @@ async function sync() {
       pending = true;
       if ([403, 409].includes(error.status)) recovery('同步冲突，已暂停同步');
       else {
+        dot('disconnected');
         status('暂未同步，正在重试');
         clearTimeout(retryTimer);
         retryTimer = setTimeout(() => sync().catch(() => {}), 2000);
@@ -631,10 +821,163 @@ $('compare').onclick = () => {
   preview();
   status(comparison ? '左侧已固定，可切换或编辑右侧方案' : '已结束对比', true);
 };
+// App and Web keep separate component styles; copying one role across is explicit.
+function otherDevice() {
+  return device === 'web' ? 'app' : 'web';
+}
+function deviceName(d) {
+  return d === 'app' ? 'App' : 'Web';
+}
+function syncState() {
+  const component = role.includes('.');
+  $('deviceSync').hidden = !component;
+  if (!component) return;
+  const other = otherDevice();
+  const same = Object.keys(fields).every(
+    (k) => current()[device][role][k] === current()[other][role][k]
+  );
+  $('syncDevice').textContent = '同步到 ' + deviceName(other);
+  $('syncDevice').disabled = same || !!current().locked;
+  $('syncNote').textContent = same
+    ? '与 ' + deviceName(other) + ' 一致'
+    : '与 ' + deviceName(other) + ' 不同';
+}
+$('syncDevice').onclick = () => {
+  const other = otherDevice();
+  remember();
+  current()[other][role] = { ...current()[device][role] };
+  syncState();
+  historyState();
+  changed();
+  status(
+    '已同步到 ' +
+      deviceName(other) +
+      '：' +
+      role.split('.')[0] +
+      ' / ' +
+      (device === 'web' ? webRoles : appRoles)[role],
+    true
+  );
+};
 $('reset').onclick = () => {
-  current()[device][role] = defaults()[device][role];
+  const original = defaults()[device][role];
+  if (Object.keys(fields).every((k) => current()[device][role][k] === original[k]))
+    return;
+  remember();
+  current()[device][role] = original;
   controls();
   changed();
+};
+$('resetAll').onclick = () => {
+  remember();
+  const { app, web } = defaults();
+  Object.assign(current(), { app, web });
+  controls();
+  changed();
+  toast('已恢复全部原始字号，可撤销此操作');
+};
+$('undo').onclick = () => travel(undoStack, redoStack);
+$('redo').onclick = () => travel(redoStack, undoStack);
+document.addEventListener('keydown', (event) => {
+  if (
+    viewer ||
+    !(event.metaKey || event.ctrlKey) ||
+    event.key.toLowerCase() !== 'z' ||
+    document.querySelector('dialog[open]')
+  )
+    return;
+  // Size fields take focus on every selection, so undo has to work from them too.
+  const field = event.target.closest?.('#fields');
+  if (!field && /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
+  event.preventDefault();
+  const id = event.target.id;
+  $(event.shiftKey ? 'redo' : 'undo').click();
+  if (field && id) $(id).focus({ preventScroll: true });
+});
+
+let imported = null;
+function showImport(error = '') {
+  $('importError').textContent = error;
+  $('importError').hidden = !error;
+  $('importPreview').hidden = !imported;
+  if (!imported) return;
+  $('importSummary').textContent =
+    '已识别 ' +
+    imported.length +
+    ' 个字号方案：' +
+    imported.map((plan) => plan.name).join('、');
+}
+function parseImport() {
+  imported = null;
+  try {
+    imported = parseTypeImport($('importText').value);
+    showImport();
+  } catch (error) {
+    showImport(error.message);
+  }
+}
+async function readFile(file) {
+  if (!file) return;
+  imported = null;
+  if (!file.name.toLowerCase().endsWith('.json'))
+    return showImport('请选择 JSON 文件');
+  if (file.size > 500000) return showImport('文件大小不能超过 500 KB');
+  $('importText').value = await file.text();
+  parseImport();
+}
+$('importFile').onchange = (event) => {
+  readFile(event.target.files[0]);
+  event.target.value = '';
+};
+$('dropZone').ondragover = (event) => {
+  event.preventDefault();
+  $('dropZone').classList.add('dragging');
+};
+$('dropZone').ondragleave = () => $('dropZone').classList.remove('dragging');
+$('dropZone').ondrop = (event) => {
+  event.preventDefault();
+  $('dropZone').classList.remove('dragging');
+  readFile(event.dataTransfer.files[0]);
+};
+$('importText').oninput = () => {
+  imported = null;
+  showImport();
+};
+$('parseImport').onclick = parseImport;
+$('applyImport').onclick = () => {
+  const first = plans.length,
+    count = imported.length;
+  try {
+    plans = addImported(plans, imported, $('importName').value.slice(0, 60));
+  } catch (error) {
+    return showImport(error.message);
+  }
+  active = first;
+  imported = null;
+  $('importText').value = $('importName').value = '';
+  showImport();
+  tab('editor');
+  controls();
+  changed();
+  toast('已导入 ' + count + ' 个方案');
+};
+function download(value, name) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' })
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$('exportPlan').onclick = () => {
+  download(current(), 'typography-lab-plan.json');
+  toast('已导出当前方案');
+};
+$('exportAll').onclick = () => {
+  download(exportSession(plans, active, VERSION), 'typography-lab-experiment.json');
+  toast('已导出全部方案');
 };
 for (const d of ['app', 'web'])
   $(d).onclick = () => {
@@ -660,14 +1003,20 @@ mobile.onchange = () => {
 async function ensureLink() {
   checkTab();
   if (session) return;
-  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) =>
-    x.toString(16).padStart(2, '0')
-  ).join('');
+  if (connecting) throw Error('正在连接共享方案，请稍后再试');
+  const token = createEditToken();
+  // Make sure the edit credential can be kept before creating a server record.
+  localStorage.setItem('typography-storage-test', '1');
+  localStorage.removeItem('typography-storage-test');
   const { id, revision, snapshot } = await client.create(
     sharedSnapshot(),
     token
   );
-  session = { id, revision, token, backup: 0 };
+  saveOwner(owners, base, id, token);
+  session = { id, revision, token, backup: 0, dirty: true };
+  backupState = 'ok';
+  backupJSON = '';
+  connected = true;
   store();
   pending = true;
   await sync();
@@ -783,8 +1132,9 @@ function openShare() {
   );
   const note = document.createElement('p');
   note.className = 'editor-footnote';
-  note.textContent =
-    '同一浏览器复用当前固定链接。创建固定链接后，全部字号方案会自动备份到云端。';
+  note.textContent = session
+    ? backupNote()
+    : '同一浏览器复用当前固定链接。创建固定链接后，全部字号方案会自动备份到云端。';
   dialog.append(note);
   shareButton(dialog, '分享静态快照', () => {
     const bytes = new TextEncoder().encode(JSON.stringify(current()));
@@ -827,10 +1177,13 @@ const actions = {
   async backup() {
     await ensureLink();
     while (backupBusy) await new Promise((resolve) => setTimeout(resolve, 20));
+    if (backupState === 'conflict') throw Error(backupNote());
     clearTimeout(backupTimer);
+    backupState = 'ok';
+    backupJSON = '';
     backupPending = true;
     await flushBackup();
-    if (backupPending) throw Error('备份尚未完成，请查看同步状态');
+    if (backupState !== 'ok') throw Error(backupNote());
   },
   async restore() {
     if (!session) return status('本机还没有关联的备份');
@@ -847,6 +1200,8 @@ const actions = {
     )
       return;
     session.backup = result.revision;
+    backupState = 'ok';
+    saveBackupRevision(owners, base, session.id, result.revision);
     const merged = new Map(plans.map((plan) => [plan.id, plan]));
     for (const plan of list.map(identify)) merged.set(plan.id, plan);
     plans = [...merged.values()];
@@ -873,6 +1228,95 @@ for (const [id, action] of Object.entries(actions))
   };
 
 let received = false;
+// Opening an edit link and reopening this browser's own link follow the same steps.
+async function connectOwner(id) {
+  const same = session?.id === id,
+    epoch = generation;
+  connecting = true;
+  dot('pending');
+  try {
+    const record = await client.get(id);
+    if (!validSharedType(record.snapshot)) throw Error('此链接不是字号方案');
+    let backup = null,
+      backupError = null;
+    try {
+      backup = await client.readBackup(id);
+    } catch (error) {
+      backupError = error;
+    }
+    if (epoch !== generation) return;
+    const token =
+      (same && session.token) ||
+      readOwner(owners, base, id) ||
+      backup?.data?.editToken;
+    if (!/^[a-f0-9]{64}$/.test(token || '')) {
+      location.replace(location.pathname + '?live=' + id);
+      return;
+    }
+    const known = same
+      ? session.backup || 0
+      : readBackupRevision(owners, base, id);
+    const backupPlans = backup?.data?.plans?.every?.(validType)
+      ? backup.data.plans
+      : null;
+    const backupChanged = !!backupPlans && backup.revision !== known;
+    const recordChanged =
+      same &&
+      record.revision !== session.revision &&
+      JSON.stringify(record.snapshot) !== JSON.stringify(sharedSnapshot());
+    const unsynced = same && session.dirty !== false;
+    if (recordChanged && unsynced)
+      return recovery('云端版本已变化，请重新载入或复制方案');
+    if (!same || recordChanged || backupChanged) {
+      const selected = same
+        ? current().id
+        : record.snapshot.plans?.[record.snapshot.active]?.id;
+      // Plans already in this browser win only while they hold newer edits.
+      plans = mergePlans(
+        same || saved ? plans : [],
+        backupPlans,
+        record.snapshot.plans || [record.snapshot],
+        { cloudWins: !unsynced && (recordChanged || backupChanged) }
+      );
+      active = Math.max(
+        0,
+        plans.findIndex((plan) => plan.id === selected)
+      );
+    }
+    session = {
+      id,
+      token,
+      revision: record.revision,
+      backup: backup ? backup.revision : known,
+      dirty: unsynced,
+    };
+    backupState = !backupError
+      ? 'ok'
+      : backupError.status === 503
+        ? 'off'
+        : 'retrying';
+    backupJSON = backup?.data ? JSON.stringify(backup.data) : '';
+    saveOwner(owners, base, id, token);
+    saveBackupRevision(owners, base, id, session.backup);
+    pending =
+      JSON.stringify(record.snapshot) !== JSON.stringify(sharedSnapshot());
+    if (!pending) session.dirty = false;
+    store();
+    controls();
+    preview();
+    connected = true;
+    if (edit) window.history.replaceState(null, '', location.pathname);
+    dot('connected');
+    status(
+      !same && backupPlans ? '已恢复云端备份' : '已连接 · 自动同步',
+      true
+    );
+  } finally {
+    connecting = false;
+  }
+  if (pending) await sync();
+  else queueBackup();
+}
 async function start() {
   if (snapshotHash !== null) {
     const snapshot = JSON.parse(
@@ -894,40 +1338,18 @@ async function start() {
     preview();
     status('自动保存到本机 · 点击样例文字调整样式', true);
   } else status('正在加载分享方案…');
-  const config = await (await fetch('./sync-config.json')).json();
-  if (['127.0.0.1', 'localhost'].includes(location.hostname))
-    config.url = 'http://127.0.0.1:8787';
-  client = createCloudflareLiveClient(config);
-  if (edit) {
-    if (!/^[a-f0-9]{32}$/.test(edit)) throw Error('无效的编辑链接');
-    const record = await client.get(edit);
-    const backup = await client.readBackup(edit);
-    if (!backup.data?.editToken)
-      throw Error('此链接暂无可恢复的云端备份，请在原浏览器创建备份');
-    const merged = new Map(plans.map((plan) => [plan.id, plan]));
-    for (const plan of backup.data.plans) merged.set(plan.id, identify(plan));
-    plans = [...merged.values()];
-    active = Math.max(
-      0,
-      plans.findIndex(
-        (plan) =>
-          plan.id === record.snapshot.plans?.[record.snapshot.active]?.id
-      )
-    );
-    session = {
-      id: edit,
-      token: backup.data.editToken,
-      revision: record.revision,
-      backup: backup.revision,
-    };
-    store();
-    controls();
-    preview();
-    history.replaceState(null, '', location.pathname);
-    status('已恢复云端备份', true);
+  // Local typography work stays on the local Worker, never on production data.
+  base = ['127.0.0.1', 'localhost'].includes(location.hostname)
+    ? { provider: 'cloudflare', url: 'http://127.0.0.1:8787' }
+    : await discoverSyncBase();
+  client = createLiveClient(base);
+  if (edit && !viewer) {
+    if (!LIVE_ID_PATTERN.test(edit)) throw Error('无效的编辑链接');
+    return connectOwner(edit);
   }
   if (viewer) {
-    if (!/^[a-f0-9]{32}$/.test(live)) throw Error('分享地址无效');
+    if (!LIVE_ID_PATTERN.test(live)) throw Error('分享地址无效');
+    dot('pending');
     const display = (record) => {
       if (!validSharedType(record.snapshot)) throw Error('此链接不是字号方案');
       const previousId = received
@@ -941,25 +1363,30 @@ async function start() {
       controls();
       received = true;
       preview();
+      dot('connected');
       status('只读预览', true);
     };
     display(await client.get(live));
-    client.subscribe(live, display, (msg) =>
-      status(msg, msg.includes('已连接'))
-    );
+    client.subscribe(live, display, (msg) => {
+      const ok = msg.includes('已连接');
+      dot(ok ? 'connected' : 'disconnected');
+      status(msg, ok);
+    });
   } else if (session) {
     pending = true;
-    const remote = await client.get(session.id);
-    if (remote.revision !== session.revision)
-      return recovery('云端版本已变化，请重新载入或复制方案');
-    pending =
-      JSON.stringify(remote.snapshot) !== JSON.stringify(sharedSnapshot());
-    if (pending) await sync();
-    else status('已连接 · 自动同步', true);
+    await connectOwner(session.id);
   }
 }
-start().catch((e) => status(e.message));
+function connectionFailed(error) {
+  if (viewer ? snapshotHash === null : session || edit) dot('disconnected');
+  status(error.message);
+}
+start().catch(connectionFailed);
 window.addEventListener('online', () => {
+  if (session && client && !connected && !connecting && !paused) {
+    connectOwner(session.id).catch(connectionFailed);
+    return;
+  }
   sync().catch(() => {});
   queueBackup();
 });
