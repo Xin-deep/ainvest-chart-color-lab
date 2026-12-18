@@ -16,8 +16,12 @@ import { createCloudflareLiveClient } from './lib/cloudflare-sync.js';
 
 const $ = (id) => document.getElementById(id);
 const key = 'ainvest:typography:v1';
-const live = new URLSearchParams(location.search).get('live');
-const snapshotHash = location.hash.startsWith('#snapshot=') ? location.hash.slice(10) : null;
+const params = new URLSearchParams(location.search);
+const edit = params.get('edit');
+const live = params.get('live');
+const snapshotHash = location.hash.startsWith('#snapshot=')
+  ? location.hash.slice(10)
+  : null;
 const viewer = live !== null || snapshotHash !== null;
 const mobile = matchMedia(
   '(max-width:760px),(pointer:coarse) and (max-height:500px)'
@@ -56,6 +60,7 @@ function ask(title, initial, message = '', readOnly = false) {
   $('name').value = initial ?? '';
   modal.returnValue = '';
   $('cancel').onclick = () => modal.close('cancel');
+  $('modalClose').onclick = () => modal.close('cancel');
   modal.showModal();
   if (initial !== undefined) $('name').select();
   return new Promise(
@@ -90,7 +95,11 @@ if (!viewer)
       } catch {}
     }
   });
-let plans = saved?.plans?.map(upgradePlan) || [defaults()],
+const identify = (plan) => ({
+  ...upgradePlan(plan),
+  id: plan.id || crypto.randomUUID().replaceAll('-', ''),
+});
+let plans = saved?.plans?.map(identify) || [identify(defaults())],
   active = saved?.active || 0,
   session = saved?.session;
 let device = 'web',
@@ -100,8 +109,24 @@ let device = 'web',
   timer,
   busy = false,
   pending = false;
+let generation = 0,
+  retryTimer,
+  backupTimer,
+  backupBusy = false,
+  backupPending = false,
+  paused = false;
+let writeTask = Promise.resolve();
 const current = () => plans[active];
-const sharedSnapshot = () => ({kind:'typography',name:current().name,plans:structuredClone(plans),active});
+const sharedSnapshot = () => {
+  const visible = plans.filter((plan) => !plan.hidden);
+  const selected = visible.indexOf(current());
+  return {
+    kind: 'typography',
+    name: current().name,
+    plans: structuredClone(visible),
+    active: Math.max(0, selected),
+  };
+};
 const status = (message, ok = false) => {
   $('status').textContent = message;
   $('status').classList.toggle('ok', ok);
@@ -225,13 +250,40 @@ function controls() {
     button.className = 'palette-tab' + (i === active ? ' active' : '');
     span.textContent = p.name;
     button.append(span);
-    button.title = p.name;
+    button.title =
+      p.name +
+      (p.locked ? '（已锁定）' : '') +
+      (p.hidden ? '（分享页隐藏）' : '');
+    if (!viewer)
+      button.oncontextmenu = (event) => {
+        event.preventDefault();
+        openPlanMenu(i, event.clientX, event.clientY);
+      };
     button.setAttribute('aria-pressed', active === i);
     button.onclick = () => {
-        active = i;
-        controls();
-        if (viewer) preview(); else changed();
+      active = i;
+      controls();
+      if (viewer) {
+        localStorage.setItem('typography-viewer:' + live, current().id);
+        preview();
+      } else changed();
+    };
+    if (!viewer) {
+      button.draggable = true;
+      button.ondragstart = (event) =>
+        event.dataTransfer.setData('text/plain', p.id);
+      button.ondragover = (event) => event.preventDefault();
+      button.ondrop = (event) => {
+        event.preventDefault();
+        movePlan(event.dataTransfer.getData('text/plain'), i);
       };
+      button.onkeydown = (event) => {
+        if (event.altKey && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+          event.preventDefault();
+          movePlan(p.id, i + (event.key === 'ArrowLeft' ? -1 : 1));
+        }
+      };
+    }
     item.append(button);
     $('plan').append(item);
   });
@@ -322,10 +374,89 @@ function controls() {
     };
     number.append(input, k === 'fontWeight' ? '' : 'px');
     row.append(label, range, number);
+    input.disabled = range.disabled = !!current().locked;
     $('fields').append(row);
   }
+  $('reset').disabled = $('rename').disabled = !!current().locked;
   $('share').textContent = '分享预览';
 }
+function movePlan(id, target) {
+  const index = plans.findIndex((plan) => plan.id === id);
+  if (index < 0 || target < 0 || target >= plans.length) return;
+  const selected = current().id;
+  const [plan] = plans.splice(index, 1);
+  plans.splice(target, 0, plan);
+  active = plans.findIndex((plan) => plan.id === selected);
+  controls();
+  changed();
+}
+let planMenu;
+function openPlanMenu(index, x, y) {
+  planMenu?.remove();
+  const plan = plans[index];
+  const menu = document.createElement('div');
+  planMenu = menu;
+  menu.className = 'palette-menu';
+  menu.setAttribute('role', 'menu');
+  const action = (label, run, disabled = false) => {
+    const button = document.createElement('button');
+    button.setAttribute('role', 'menuitem');
+    button.textContent = label;
+    button.disabled = disabled;
+    button.onclick = async () => {
+      menu.remove();
+      await run();
+      controls();
+      changed();
+    };
+    menu.append(button);
+  };
+  action(plan.locked ? '解锁' : '锁定', () => {
+    plan.locked = !plan.locked;
+  });
+  action(plan.hidden ? '在分享页显示' : '在分享页隐藏', () => {
+    if (!plan.hidden && plans.filter((p) => !p.hidden).length === 1) {
+      status('至少保留一个方案给查看者');
+      return;
+    }
+    plan.hidden = !plan.hidden;
+  });
+  action(
+    '重命名',
+    async () => {
+      const name = await chooseName(plan.name);
+      if (name) plan.name = name;
+    },
+    !!plan.locked
+  );
+  action(
+    '删除',
+    async () => {
+      if (!(await ask('删除方案', undefined, '确定删除 ' + plan.name + '？')))
+        return;
+      const selected = current().id;
+      plans.splice(index, 1);
+      if (!plans.length) plans = [identify(defaults())];
+      if (plans.every((p) => p.hidden)) plans[0].hidden = false;
+      active = Math.max(
+        0,
+        plans.findIndex((plan) => plan.id === selected)
+      );
+    },
+    !!plan.locked
+  );
+  document.body.append(menu);
+  menu.style.left =
+    Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px';
+  menu.style.top =
+    Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
+}
+document.addEventListener('pointerdown', (event) => {
+  if (planMenu && !planMenu.contains(event.target)) planMenu.remove();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') planMenu?.remove();
+});
 function store() {
   checkTab();
   const next = JSON.stringify({ plans, active, session });
@@ -339,32 +470,129 @@ function changed() {
   if (session) {
     pending = true;
     clearTimeout(timer);
-    timer = setTimeout(sync, 350);
+    timer = setTimeout(() => sync().catch(() => {}), 350);
+  }
+}
+function recovery(message) {
+  paused = true;
+  status(message);
+  const footer = $('status').parentElement;
+  footer.querySelectorAll('button').forEach((button) => button.remove());
+  const add = (label, action) => {
+    const button = document.createElement('button');
+    button.className = 'text-button';
+    button.textContent = label;
+    button.onclick = action;
+    footer.append(button);
+  };
+  add('重新载入', () => location.reload());
+  add('复制为新方案', async () => {
+    await detachSession();
+    plans = plans.map((plan) => ({
+      ...plan,
+      id: crypto.randomUUID().replaceAll('-', ''),
+    }));
+    active = Math.min(active, plans.length - 1);
+    paused = false;
+    store();
+    controls();
+    preview();
+  });
+}
+async function detachSession() {
+  clearTimeout(timer);
+  clearTimeout(retryTimer);
+  clearTimeout(backupTimer);
+  generation++;
+  pending = false;
+  backupPending = false;
+  await writeTask.catch(() => {});
+  while (backupBusy) await new Promise((resolve) => setTimeout(resolve, 20));
+  session = null;
+}
+function queueBackup() {
+  if (!session || paused) return;
+  backupPending = true;
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(flushBackup, 1000);
+}
+async function flushBackup() {
+  backupTimer = null;
+  if (!session || paused || backupBusy || !backupPending) return;
+  const owner = session,
+    epoch = generation;
+  backupBusy = true;
+  backupPending = false;
+  try {
+    const result = await client.saveBackup(
+      owner.id,
+      owner.token,
+      owner.backup || 0,
+      { plans: structuredClone(plans), active, editToken: owner.token }
+    );
+    if (epoch !== generation) return;
+    owner.backup = result.revision;
+    store();
+    status('已同步 · 已自动备份', true);
+  } catch (error) {
+    if (epoch !== generation) return;
+    backupPending = true;
+    if ([403, 409].includes(error.status))
+      recovery('云端备份冲突，请重新载入或复制方案');
+    else {
+      status('备份暂时失败，正在重试');
+      backupTimer = setTimeout(flushBackup, 5000);
+    }
+  } finally {
+    backupBusy = false;
+    if (backupPending && !paused && !backupTimer) queueBackup();
   }
 }
 async function sync() {
-  if (busy || !session || !client || !pending) return;
-  busy = true;
-  try {
-    while (pending) {
-      checkTab();
-      pending = false;
-      const result = await client.update(
-        session.id,
-        session.token,
-        session.revision,
-        sharedSnapshot()
-      );
-      session.revision = result.revision;
-      store();
-    }
-    status('已同步 · 分享页只读', true);
-  } catch (e) {
-    pending = true;
-    status('仅本机保存 · ' + e.message);
-  } finally {
-    busy = false;
+  if (paused) throw Error('同步已暂停，请重新载入或复制方案');
+  if (busy) {
+    await writeTask;
+    if (pending) return sync();
+    return;
   }
+  if (!session || !client || !pending) return;
+  busy = true;
+  const owner = session,
+    epoch = generation;
+  writeTask = (async () => {
+    try {
+      while (pending && epoch === generation) {
+        checkTab();
+        pending = false;
+        const result = await client.update(
+          owner.id,
+          owner.token,
+          owner.revision,
+          sharedSnapshot()
+        );
+        if (epoch !== generation) return;
+        owner.revision = result.revision;
+        store();
+      }
+      if (epoch === generation) {
+        status('已同步 · 查看页面自动更新', true);
+        queueBackup();
+      }
+    } catch (error) {
+      if (epoch !== generation) return;
+      pending = true;
+      if ([403, 409].includes(error.status)) recovery('同步冲突，已暂停同步');
+      else {
+        status('暂未同步，正在重试');
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(() => sync().catch(() => {}), 2000);
+      }
+      throw error;
+    } finally {
+      busy = false;
+    }
+  })();
+  await writeTask;
 }
 async function chooseName(initial) {
   const name = await ask('方案名称', initial);
@@ -378,7 +606,13 @@ async function chooseName(initial) {
 $('copy').onclick = async () => {
   const name = await chooseName('方案 ' + (plans.length + 1));
   if (!name) return;
-  plans.push({ ...structuredClone(current()), name });
+  plans.push({
+    ...structuredClone(current()),
+    name,
+    id: crypto.randomUUID().replaceAll('-', ''),
+    locked: false,
+    hidden: false,
+  });
   active = plans.length - 1;
   controls();
   changed();
@@ -429,9 +663,14 @@ async function ensureLink() {
   const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) =>
     x.toString(16).padStart(2, '0')
   ).join('');
-  const { id, revision, snapshot } = await client.create(sharedSnapshot(), token);
+  const { id, revision, snapshot } = await client.create(
+    sharedSnapshot(),
+    token
+  );
   session = { id, revision, token, backup: 0 };
   store();
+  pending = true;
+  await sync();
   controls();
   if (JSON.stringify(sharedSnapshot()) !== JSON.stringify(snapshot)) changed();
 }
@@ -441,7 +680,16 @@ function shareDialog(title, description) {
   heading.textContent = title;
   const paragraph = document.createElement('p');
   paragraph.textContent = description;
-  dialog.append(heading, paragraph);
+  const header = document.createElement('div');
+  header.className = 'modal-heading';
+  const close = document.createElement('button');
+  close.className = 'icon-button';
+  close.setAttribute('aria-label', '关闭');
+  close.innerHTML =
+    '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  close.onclick = () => dialog.close();
+  header.append(heading, close);
+  dialog.append(header, paragraph);
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();
@@ -453,12 +701,19 @@ function shareButton(dialog, label, action, primary = false) {
   button.textContent = label;
   button.onclick = async () => {
     button.disabled = true;
-    try { await action(); }
-    catch (error) {
+    try {
+      await action();
+    } catch (error) {
       let message = dialog.querySelector('[role=status]');
-      if (!message) { message = document.createElement('p'); message.setAttribute('role','status'); dialog.append(message); }
+      if (!message) {
+        message = document.createElement('p');
+        message.setAttribute('role', 'status');
+        dialog.append(message);
+      }
       message.textContent = error.message;
-    } finally { button.disabled = false; }
+    } finally {
+      button.disabled = false;
+    }
   };
   dialog.append(button);
 }
@@ -468,44 +723,102 @@ function showShareUrl(title, description, url) {
   field.className = 'code-area';
   field.readOnly = true;
   field.value = url;
-  field.setAttribute('aria-label','预览链接');
+  field.setAttribute('aria-label', '预览链接');
   dialog.append(field);
+  if (session && !url.includes('#snapshot=')) {
+    const editUrl = new URL(location.pathname, location.origin);
+    editUrl.searchParams.set('edit', session.id);
+    const note = document.createElement('p');
+    note.className = 'editor-footnote';
+    note.textContent =
+      '编辑链接可恢复全部方案（含隐藏方案）及编辑权限，请勿外传。';
+    const editField = document.createElement('textarea');
+    editField.className = 'code-area';
+    editField.readOnly = true;
+    editField.value = editUrl.href;
+    editField.setAttribute('aria-label', '编辑链接');
+    dialog.append(note, editField);
+  }
   shareButton(dialog, '关闭', () => dialog.close());
-  shareButton(dialog, '复制链接', async () => {
-    await navigator.clipboard.writeText(field.value);
-    status('链接已复制');
-  }, true);
-  field.focus(); field.select();
+  shareButton(
+    dialog,
+    '复制链接',
+    async () => {
+      try {
+        await navigator.clipboard.writeText(field.value);
+        status('链接已复制');
+      } catch {
+        field.focus();
+        field.select();
+        status('请复制已选中的链接');
+      }
+    },
+    true
+  );
+  field.focus();
+  field.select();
 }
 function openShare() {
-  const dialog = shareDialog('分享预览', '固定链接只读，当前字号方案的 App 和 Web 设置会自动同步。手机打开查看 App，电脑可以切换 App 和 Web。');
-  shareButton(dialog, session ? '复制固定链接' : '获取固定链接', async () => {
-    if (!client) throw Error('同步服务未就绪');
-    await ensureLink();
-    await sync();
-    const url = new URL(location.pathname, location.origin);
-    url.searchParams.set('live',session.id);
-    dialog.close();
-    showShareUrl('固定只读链接', '发给其他人，手机和电脑都能打开。当前浏览器调整字号后，查看页面会自动更新。', url.href);
-  }, true);
+  const dialog = shareDialog(
+    '分享预览',
+    '固定链接只读，当前字号方案的 App 和 Web 设置会自动同步。手机打开查看 App，电脑可以切换 App 和 Web。'
+  );
+  shareButton(
+    dialog,
+    session ? '复制固定链接' : '获取固定链接',
+    async () => {
+      if (!client) throw Error('同步服务未就绪');
+      await ensureLink();
+      await sync();
+      const url = new URL(location.pathname, location.origin);
+      url.searchParams.set('live', session.id);
+      dialog.close();
+      showShareUrl(
+        '固定只读链接',
+        '发给其他人，手机和电脑都能打开。当前浏览器调整字号后，查看页面会自动更新。',
+        url.href
+      );
+    },
+    true
+  );
   const note = document.createElement('p');
   note.className = 'editor-footnote';
-  note.textContent = '同一浏览器复用当前固定链接。全部字号方案可通过云端备份保存。';
+  note.textContent =
+    '同一浏览器复用当前固定链接。创建固定链接后，全部字号方案会自动备份到云端。';
   dialog.append(note);
   shareButton(dialog, '分享静态快照', () => {
     const bytes = new TextEncoder().encode(JSON.stringify(current()));
-    const url = new URL(location.pathname,location.origin);
-    url.hash = 'snapshot=' + btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
+    const url = new URL(location.pathname, location.origin);
+    url.hash =
+      'snapshot=' +
+      btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
     dialog.close();
-    showShareUrl('静态快照链接','这是分享时的字号快照，后续修改请重新分享。',url.href);
+    showShareUrl(
+      '静态快照链接',
+      '这是分享时的字号快照，后续修改请重新分享。',
+      url.href
+    );
   });
-  if (session) shareButton(dialog, '复制为新方案', () => {
-    plans.push({...structuredClone(current()),name:current().name+' · 副本'});
-    active=plans.length-1; session=null; comparison=null;
-    store();controls();preview();dialog.close();
-    status('已生成独立副本，可创建新的固定链接');
-  });
-  shareButton(dialog,'关闭',()=>dialog.close());
+  if (session)
+    shareButton(dialog, '复制为新方案', async () => {
+      await detachSession();
+      plans.push({
+        ...structuredClone(current()),
+        name: current().name + ' · 副本',
+        id: crypto.randomUUID().replaceAll('-', ''),
+        locked: false,
+        hidden: false,
+      });
+      active = plans.length - 1;
+      session = null;
+      comparison = null;
+      store();
+      controls();
+      preview();
+      dialog.close();
+      status('已生成独立副本，可创建新的固定链接');
+    });
+  shareButton(dialog, '关闭', () => dialog.close());
 }
 const actions = {
   async share() {
@@ -513,15 +826,11 @@ const actions = {
   },
   async backup() {
     await ensureLink();
-    const result = await client.saveBackup(
-      session.id,
-      session.token,
-      session.backup,
-      { plans }
-    );
-    session.backup = result.revision;
-    store();
-    status('已备份全部方案');
+    while (backupBusy) await new Promise((resolve) => setTimeout(resolve, 20));
+    clearTimeout(backupTimer);
+    backupPending = true;
+    await flushBackup();
+    if (backupPending) throw Error('备份尚未完成，请查看同步状态');
   },
   async restore() {
     if (!session) return status('本机还没有关联的备份');
@@ -533,12 +842,14 @@ const actions = {
       !(await ask(
         '恢复方案',
         undefined,
-        '用云端备份替换本机所有字号方案，并同步第一套方案？'
+        '合并云端备份到本机字号方案，同名身份的方案使用云端版本？'
       ))
     )
       return;
     session.backup = result.revision;
-    plans = list.map(upgradePlan);
+    const merged = new Map(plans.map((plan) => [plan.id, plan]));
+    for (const plan of list.map(identify)) merged.set(plan.id, plan);
+    plans = [...merged.values()];
     active = 0;
     controls();
     changed();
@@ -564,9 +875,18 @@ for (const [id, action] of Object.entries(actions))
 let received = false;
 async function start() {
   if (snapshotHash !== null) {
-    const snapshot = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(snapshotHash), c => c.charCodeAt(0))));
+    const snapshot = JSON.parse(
+      new TextDecoder().decode(
+        Uint8Array.from(atob(snapshotHash), (c) => c.charCodeAt(0))
+      )
+    );
     if (!validType(snapshot)) throw Error('无效的字号快照');
-    plans=[upgradePlan(snapshot)];active=0;received=true;controls();preview();status('静态快照 · 只读',true);
+    plans = [upgradePlan(snapshot)];
+    active = 0;
+    received = true;
+    controls();
+    preview();
+    status('静态快照 · 只读', true);
     return;
   }
   if (!viewer) {
@@ -578,13 +898,45 @@ async function start() {
   if (['127.0.0.1', 'localhost'].includes(location.hostname))
     config.url = 'http://127.0.0.1:8787';
   client = createCloudflareLiveClient(config);
+  if (edit) {
+    if (!/^[a-f0-9]{32}$/.test(edit)) throw Error('无效的编辑链接');
+    const record = await client.get(edit);
+    const backup = await client.readBackup(edit);
+    if (!backup.data?.editToken)
+      throw Error('此链接暂无可恢复的云端备份，请在原浏览器创建备份');
+    const merged = new Map(plans.map((plan) => [plan.id, plan]));
+    for (const plan of backup.data.plans) merged.set(plan.id, identify(plan));
+    plans = [...merged.values()];
+    active = Math.max(
+      0,
+      plans.findIndex(
+        (plan) =>
+          plan.id === record.snapshot.plans?.[record.snapshot.active]?.id
+      )
+    );
+    session = {
+      id: edit,
+      token: backup.data.editToken,
+      revision: record.revision,
+      backup: backup.revision,
+    };
+    store();
+    controls();
+    preview();
+    history.replaceState(null, '', location.pathname);
+    status('已恢复云端备份', true);
+  }
   if (viewer) {
     if (!/^[a-f0-9]{32}$/.test(live)) throw Error('分享地址无效');
     const display = (record) => {
       if (!validSharedType(record.snapshot)) throw Error('此链接不是字号方案');
-      const previousName = received ? current()?.name : null;
-      plans = (record.snapshot.plans || [record.snapshot]).map(upgradePlan);
-      const chosen = previousName ? plans.findIndex(plan=>plan.name===previousName) : -1;
+      const previousId = received
+        ? current()?.id
+        : localStorage.getItem('typography-viewer:' + live);
+      plans = (record.snapshot.plans || [record.snapshot]).map(identify);
+      const chosen = previousId
+        ? plans.findIndex((plan) => plan.id === previousId)
+        : -1;
       active = chosen >= 0 ? chosen : record.snapshot.active || 0;
       controls();
       received = true;
@@ -599,11 +951,15 @@ async function start() {
     pending = true;
     const remote = await client.get(session.id);
     if (remote.revision !== session.revision)
-      return status('云端版本已变化，已暂停同步，请检查其他编辑页');
-    pending = JSON.stringify(remote.snapshot) !== JSON.stringify(sharedSnapshot());
+      return recovery('云端版本已变化，请重新载入或复制方案');
+    pending =
+      JSON.stringify(remote.snapshot) !== JSON.stringify(sharedSnapshot());
     if (pending) await sync();
     else status('已连接 · 自动同步', true);
   }
 }
 start().catch((e) => status(e.message));
-window.addEventListener('online', sync);
+window.addEventListener('online', () => {
+  sync().catch(() => {});
+  queueBackup();
+});

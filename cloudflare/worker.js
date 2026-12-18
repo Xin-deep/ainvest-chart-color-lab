@@ -89,7 +89,7 @@ export class PaletteSession {
         return json({ ok: true });
       }
       if (url.pathname === '/record' && method === 'GET') return json(publicRecord(record));
-      if (url.pathname === '/backup' && record.snapshot.kind === 'typography') {
+      if (url.pathname === '/backup' && method !== 'GET' && record.snapshot.kind === 'typography') {
         const token = request.headers.get('authorization')?.replace(/^Bearer /, '') || '';
         if (!TOKEN.test(token) || await digest(token) !== record.editHash) return failure(403, '仅编辑者可访问备份');
       }
