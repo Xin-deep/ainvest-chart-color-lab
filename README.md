@@ -4,7 +4,7 @@
 |---|---|
 | Palette Lab 配色编辑 | [index.html](https://xin-deep.github.io/ainvest-chart-color-lab/) |
 | Palette Lab Aime 手机预览 | [aime.html](https://xin-deep.github.io/ainvest-chart-color-lab/aime.html) |
-| Typography Lab 字号编辑及预览 | [typography.html](dist/typography.html)（合并发布后访问 [线上入口](https://xin-deep.github.io/ainvest-chart-color-lab/typography.html)） |
+| Typography Lab 字号编辑及预览 | [typography.html](https://xin-deep.github.io/ainvest-chart-color-lab/typography.html) |
 
 把候选色板放进接近真实产品的页面里对比，并检查色差、色觉缺陷和对比度。变更记录见 [CHANGELOG](CHANGELOG.md)。
 

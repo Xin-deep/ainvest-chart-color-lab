@@ -54,6 +54,10 @@ npm run dev:cloudflare
 本地应用 D1 迁移后运行 `npm run dev:cloudflare` 和 `npm run dev`，
 访问 http://127.0.0.1:4317/typography.html 。本机使用 8787 端口的模拟器。
 先在目标 D1 应用 0003_typography.sql，再发布 Worker 和 dist 前端。
-D1 的 typography_sessions 只索引当前分享快照。整套方案需手动备份，
-保存在 Durable Object 中。编辑凭证仅保存在原浏览器，清除站点数据后，
-只读链接无法恢复编辑权或读取备份。
+
+合并到 main 只发布网页，不会更新 Worker。Worker 引用 `dist/lib/typography.js` 校验方案，
+所以改动 `cloudflare/worker.js`，或改动该文件里的方案字段、文字角色和取值范围后，
+要先执行 `npm run deploy:cloudflare`，再合并。否则线上会提示同步服务不接受当前方案格式。
+
+D1 的 typography_sessions 只索引当前分享快照。整套方案自动备份在 Durable Object 中，
+打开编辑链接可以找回编辑凭证和全部方案。
