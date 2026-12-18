@@ -107,11 +107,14 @@ const status = (message, ok = false) => {
 const frame = newsFrame();
 const chat = frame.querySelector('.nf-chat');
 let fit = true;
+const minWebWidth = 1440;
 function scaleWeb() {
   if (!frame.isConnected) return;
-  const zoom = fit ? Math.min(1, $('boards').clientWidth / 1920) : 1;
+  const { clientWidth, clientHeight } = $('boards');
+  const zoom = fit ? Math.min(1, clientWidth / minWebWidth) : 1;
   frame.style.zoom = zoom;
-  frame.style.height = Math.max(900, $('boards').clientHeight / zoom) + 'px';
+  frame.style.width = Math.max(minWebWidth, clientWidth / zoom) + 'px';
+  frame.style.height = Math.max(540, clientHeight / zoom) + 'px';
   $('fit').textContent = '适应窗口 ' + Math.round(zoom * 100) + '%';
   for (const id of ['fit', 'actual']) {
     $(id).classList.toggle('active', fit === (id === 'fit'));
@@ -125,7 +128,7 @@ for (const mode of ['fit', 'actual'])
     scaleWeb();
     $('boards').scrollLeft = fit
       ? 0
-      : Math.max(0, 428 - $('boards').clientWidth / 2);
+      : Math.min(228, Math.max(0, minWebWidth - $('boards').clientWidth));
   };
 function preview() {
   const side = mobile.matches ? 'app' : device;
@@ -482,10 +485,12 @@ for (const [id, action] of Object.entries(actions))
     const disable = (value) =>
       Object.keys(actions).forEach((k) => ($(k).disabled = value));
     disable(true);
+    status(id === 'share' ? '正在创建或读取固定链接…' : '正在处理…');
     try {
       await action();
     } catch (e) {
       status(e.message);
+      await ask('操作失败', undefined, e.message);
     } finally {
       disable(false);
     }

@@ -11,13 +11,18 @@
   --grey: #666;
   --tint: #0000000d;
   display: grid;
-  grid-template-columns: 228px 400px 10px 916px 10px 350px 6px;
+  /* The navigation rails retain their width. Aime grows with the viewport up to 600px,
+     and the article region takes the remaining width. */
+  grid-template-columns:
+    228px clamp(320px, calc((100% - 228px) * 0.2364), 600px)
+    10px minmax(0, 1fr) 10px 350px 6px;
   grid-template-rows: 48px minmax(0, 1fr) 6px;
-  width: 1920px;
-  height: 900px;
+  width: 100%;
+  min-width: 1440px;
+  height: 100%;
   color: #000;
   font: 500 14px/18px 'Ainvest Sans', -apple-system, Arial, sans-serif;
-  margin: auto;
+  margin: 0;
   isolation: isolate;
 }
 [data-aime-theme='dark'] .news-frame {
@@ -210,7 +215,8 @@
 }
 .nf-bar {
   grid-area: 1/2/2/7;
-  gap: 24px;
+  gap: clamp(8px, 1.25vw, 24px);
+  overflow: hidden;
   padding: 0 12px;
   white-space: nowrap;
 }
@@ -249,6 +255,7 @@
 }
 .nf-chat {
   grid-area: 2/2;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -261,16 +268,19 @@
 }
 #boards.web .nf-chat .aime-page {
   flex: 1;
+  width: 100%;
+  max-width: none;
   box-shadow: none;
   min-height: 0;
 }
 .nf-story {
   grid-area: 2/4;
+  min-width: 0;
   font-weight: 400;
 }
 .nf-story-inner {
-  width: 700px;
-  margin: auto;
+  width: min(700px, calc(100% - 128px));
+  margin: 0 auto;
   position: relative;
   padding: 32px 0 64px 0;
   left: 44px;
@@ -368,6 +378,7 @@
 }
 .nf-news {
   grid-area: 2/6;
+  min-width: 0;
   padding-bottom: 10px;
 }
 .nf-notice {
