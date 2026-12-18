@@ -31,7 +31,7 @@ import {
   saveBackupRevision,
 } from './lib/live-sync.js';
 
-const VERSION = '0.29.1';
+const VERSION = '0.29.2';
 
 const $ = (id) => document.getElementById(id);
 const key = 'ainvest:typography:v1';
