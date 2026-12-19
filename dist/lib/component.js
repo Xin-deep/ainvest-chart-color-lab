@@ -1,0 +1,68 @@
+// Stable conversation slots. New thumbnail choices can be added without changing old slots.
+export const slots = [
+  'EntityHeader',
+  'KeyTakeaways',
+  'MetricGrid',
+  'KeyValueList',
+  'CheckList',
+  'DriverList',
+  'TopicCards',
+  'RecordCards',
+  'OptionCompare',
+  'EventTimeline',
+  'Steps',
+  'Flow',
+  'Image',
+  'MediaGallery',
+  'QuoteCard',
+];
+export const choices = [...slots];
+const initial = () => Object.fromEntries(slots.map((name) => [name, name]));
+export const defaults = () => ({
+  kind: 'component',
+  name: '默认方案',
+  app: initial(),
+  web: { ...initial(), News: 'News' },
+});
+const object = (value) =>
+  value && typeof value === 'object' && !Array.isArray(value);
+const validMap = (map, news = false) =>
+  object(map) &&
+  Object.keys(map).length === slots.length + Number(news) &&
+  (!news || map.News === 'News' || choices.includes(map.News)) &&
+  slots.every((slot) => choices.includes(map[slot]));
+export function validComponent(plan) {
+  return (
+    !!object(plan) &&
+    plan.kind === 'component' &&
+    Object.keys(plan).every((k) =>
+      ['kind', 'name', 'app', 'web', 'id', 'hidden', 'locked'].includes(k)
+    ) &&
+    typeof plan.name === 'string' &&
+    !!plan.name.trim() &&
+    plan.name.length <= 60 &&
+    (plan.id === undefined ||
+      (typeof plan.id === 'string' && /^[a-f0-9]{32}$/.test(plan.id))) &&
+    ['hidden', 'locked'].every(
+      (k) => plan[k] === undefined || typeof plan[k] === 'boolean'
+    ) &&
+    validMap(plan.app) &&
+    validMap(plan.web, true)
+  );
+}
+export function validSharedComponent(value) {
+  return (
+    validComponent(value) ||
+    (!!object(value) &&
+      value.kind === 'component' &&
+      Object.keys(value).length === 4 &&
+      typeof value.name === 'string' &&
+      Array.isArray(value.plans) &&
+      value.plans.length > 0 &&
+      value.plans.length <= 100 &&
+      value.plans.every(validComponent) &&
+      Number.isInteger(value.active) &&
+      value.active >= 0 &&
+      value.active < value.plans.length)
+  );
+}

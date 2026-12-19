@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Component Lab · AInvest</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./typography.css" />
+    <link rel="stylesheet" href="./news-frame.css" />
+    <link rel="stylesheet" href="./component.css" />
+  </head>
+  <body class="component-lab">
+    <main class="app-shell two-pane">
+      <button
+        id="open"
+        hidden
+        class="icon-button workbench-launcher"
+        aria-label="展开工作台"
+      ></button>
+      <div class="workspace">
+        <section class="preview-workspace">
+          <span class="live-dot type-mobile-dot" role="img" hidden></span>
+          <div class="preview-canvas has-scene">
+            <div id="boards" class="aime-stage" data-aime-theme="light"></div>
+          </div>
+        </section>
+        <aside class="sidebar" aria-label="组件工作台">
+          <div class="sidebar-header">
+            <div class="sidebar-title">
+              <div class="workbench-heading">
+                <span id="title">组件工作台</span><small>Component Lab</small>
+              </div>
+              <div class="workbench-history">
+                <button
+                  id="undo"
+                  class="icon-button edit"
+                  title="撤销（⌘/Ctrl Z）"
+                  aria-label="撤销"
+                  disabled
+                ></button>
+                <button
+                  id="redo"
+                  class="icon-button edit"
+                  title="重做（⌘/Ctrl Shift Z）"
+                  aria-label="重做"
+                  disabled
+                ></button>
+                <button
+                  id="collapse"
+                  class="icon-button"
+                  aria-label="收起工作台"
+                ></button>
+              </div>
+            </div>
+            <nav class="workbench-scenes" aria-label="预览终端">
+              <button class="scene-tab" id="app">App</button
+              ><button class="scene-tab" id="web">Web</button>
+            </nav>
+            <div class="workbench-controls">
+              <div class="segment" aria-label="预览主题">
+                <button id="light" class="active">浅色</button
+                ><button id="dark">深色</button>
+              </div>
+            </div>
+            <div id="webScale" class="workbench-controls">
+              <div class="segment" aria-label="Web 预览比例">
+                <button id="fit" class="active">适应窗口</button
+                ><button id="actual">实际大小</button>
+              </div>
+            </div>
+            <div class="workbench-actions edit">
+              <button id="copy" class="button primary">另存为</button>
+            </div>
+            <button class="button mobile-share-button edit" id="share">
+              分享预览
+            </button>
+            <div class="palette-tab-heading">
+              <span>组件方案</span>
+              <div class="palette-heading-actions edit">
+                <button class="text-button" id="rename">重命名</button
+                ><button class="text-button" id="compare">对比方案</button>
+              </div>
+            </div>
+            <div class="palette-tabs" id="plan"></div>
+            <div class="sidebar-tabs edit">
+              <button id="editTab" class="active">替换组件</button
+              ><button id="importTab">导入导出</button
+              ><button id="backupTab">云端备份</button>
+            </div>
+          </div>
+          <div class="side-scroll edit">
+            <div id="editor">
+              <section class="panel-section color-editor">
+                <div class="editor-heading">
+                  <span class="editor-name"
+                    ><span>当前</span><span id="selected"></span></span
+                  ><button id="reset" class="text-button">恢复原始</button>
+                </div>
+                <div id="fields"></div>
+                <div id="deviceSync" class="type-device-sync" hidden>
+                  <button id="syncDevice" class="button"></button
+                  ><span id="syncNote" class="editor-footnote"></span>
+                </div>
+              </section>
+              <section class="panel-section">
+                <div class="section-heading">
+                  <span class="section-label">Components / 组件库</span>
+                  <button id="resetAll" class="text-button">恢复全部原始</button>
+                </div>
+                <div id="roles" class="component-grid"></div>
+              </section>
+            </div>
+            <div hidden id="imports">
+              <section class="panel-section">
+                <div class="section-heading">
+                  <span class="section-label">Import / 导入方案</span>
+                </div>
+                <label class="import-name-label" for="importName"
+                  >方案名称</label
+                >
+                <input
+                  id="importName"
+                  class="import-name-input"
+                  maxlength="60"
+                  placeholder="留空使用文件里的名称"
+                  autocomplete="off"
+                />
+                <label class="drop-zone" id="dropZone"
+                  ><span id="dropIcon"></span
+                  ><strong>点击选择，或拖入 JSON 文件</strong
+                  ><small>.json · 最大 500 KB</small
+                  ><input
+                    type="file"
+                    id="importFile"
+                    accept=".json,application/json"
+                    hidden
+                /></label>
+                <div class="import-label">
+                  <label for="importText">粘贴 JSON</label>
+                </div>
+                <textarea
+                  id="importText"
+                  class="code-area"
+                  spellcheck="false"
+                ></textarea>
+                <button id="parseImport" class="button import-action">
+                  解析方案
+                </button>
+                <p id="importError" class="inline-error" role="alert" hidden></p>
+                <div id="importPreview" class="import-preview" hidden>
+                  <div id="importSummary" class="import-preview-title"></div>
+                  <button id="applyImport" class="button accent import-action">
+                    导入为新方案
+                  </button>
+                </div>
+              </section>
+              <section class="panel-section">
+                <div class="section-heading">
+                  <span class="section-label">Export / 导出方案</span>
+                </div>
+                <div class="workbench-actions">
+                  <button class="button" id="exportPlan">导出当前方案</button
+                  ><button class="button" id="exportAll">导出全部方案</button>
+                </div>
+                <p class="editor-footnote">
+                  导出的 JSON 可在其他设备上导入，包含 App 和 Web 设置。
+                </p>
+              </section>
+            </div>
+            <section hidden id="backups" class="panel-section">
+              <div class="section-heading">
+                <span class="section-label">Backup / 云端备份</span>
+              </div>
+              <p class="editor-footnote">
+                创建固定链接后，全部 App 和 Web
+                方案会自动备份。分享页展示未隐藏的方案。
+              </p>
+              <div class="workbench-actions">
+                <button class="button primary" id="backup">立即备份</button
+                ><button class="button" id="restore">恢复方案</button>
+              </div>
+            </section>
+          </div>
+          <div class="sidebar-footer">
+            <span class="live-dot" role="img" hidden></span
+            ><span id="status" role="status"></span>
+          </div>
+        </aside>
+      </div>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <dialog id="modal">
+      <form method="dialog">
+        <div class="modal-heading">
+          <h2 id="heading"></h2>
+          <button
+            type="button"
+            class="icon-button"
+            id="modalClose"
+            aria-label="关闭"
+          >
+            <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <p id="message"></p>
+        <input
+          id="name"
+          class="modal-input"
+          aria-label="方案名称"
+          maxlength="60"
+        />
+        <div class="modal-actions">
+          <button class="button" value="cancel" type="button" id="cancel">
+            取消</button
+          ><button class="button primary" value="ok" id="accept">确定</button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="./typography.js"></script>
+  </body>
+</html>

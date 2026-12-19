@@ -1,15 +1,16 @@
+import { validComponent, validSharedComponent } from './component.js';
 import { upgradePlan, validType, validSharedType } from './typography.js';
 
 const newId = () => crypto.randomUUID().replaceAll('-', '');
 export const identify = (plan) => ({
-  ...upgradePlan(plan),
+  ...(plan.kind === 'component' ? plan : upgradePlan(plan)),
   id: plan.id || newId(),
 });
 
 // Typography links live apart from palette links: the palette lab may reuse any owner it finds under its own keys.
-export const typographyStorage = (storage) => ({
-  getItem: (key) => storage.getItem('typography:' + key),
-  setItem: (key, value) => storage.setItem('typography:' + key, value),
+export const typographyStorage = (storage, kind = 'typography') => ({
+  getItem: (key) => storage.getItem(kind + ':' + key),
+  setItem: (key, value) => storage.setItem(kind + ':' + key, value),
 });
 
 // The shared record is written before the backup, so for visible plans it is at least as new.
@@ -38,7 +39,7 @@ export function uniqueName(name, plans) {
 
 export function exportSession(plans, active, version) {
   return {
-    kind: 'typography-lab-session',
+    kind: (plans[0]?.kind || 'typography') + '-lab-session',
     schemaVersion: 1,
     toolVersion: version,
     exportedAt: new Date().toISOString(),
@@ -47,7 +48,12 @@ export function exportSession(plans, active, version) {
   };
 }
 
-export function parseTypeImport(text) {
+export function parseTypeImport(text, kind = 'typography') {
+  const component = kind === 'component';
+  const validate = component ? validComponent : validType;
+  const shared = component ? validSharedComponent : validSharedType;
+  const upgrade = component ? (plan) => plan : upgradePlan;
+  const invalid = component ? '组件方案格式不正确' : '字号方案格式不正确';
   if (!text.trim()) throw Error('请先选择文件或粘贴 JSON');
   if (text.length > 500000) throw Error('文件大小不能超过 500 KB');
   let json;
@@ -58,19 +64,19 @@ export function parseTypeImport(text) {
   }
   if (json?.kind === 'palette-lab-session' || json?.themes)
     throw Error('这是配色文件，请在 Palette Lab 导入');
-  if (json?.kind === 'typography-lab-session') {
+  if (json?.kind === kind + '-lab-session') {
     if (json.schemaVersion !== 1) throw Error('暂不支持此实验文件版本');
     if (
       !Array.isArray(json.plans) ||
       !json.plans.length ||
       json.plans.length > 100 ||
-      !json.plans.every(validType)
+      !json.plans.every(validate)
     )
-      throw Error('字号方案格式不正确');
-    return json.plans.map(upgradePlan);
+      throw Error(invalid);
+    return json.plans.map(upgrade);
   }
-  if (!validSharedType(json)) throw Error('字号方案格式不正确');
-  return (json.plans || [json]).map(upgradePlan);
+  if (!shared(json)) throw Error(invalid);
+  return (json.plans || [json]).map(upgrade);
 }
 
 // Imported plans never replace existing ones, and hidden plans stay hidden on the shared page.

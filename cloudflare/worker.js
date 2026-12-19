@@ -1,3 +1,5 @@
+import { validComponent, validSharedComponent } from '../dist/lib/component.js';
+const labKind = snapshot => ['component', 'typography'].includes(snapshot?.kind) ? snapshot.kind : null;
 import { validType, validSharedType } from '../dist/lib/typography.js';
 // GitHub Pages stays the frontend. This Worker replaces the Supabase RPCs and Realtime channel.
 const ID = /^[a-f0-9]{32}$/;
@@ -11,6 +13,10 @@ const digest = async token => Array.from(new Uint8Array(await crypto.subtle.dige
 
 function validateSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) || encoder.encode(JSON.stringify(snapshot)).length > 500000) throw new Error('无效或过大的方案');
+  if (snapshot.kind === 'component') {
+    if (!validSharedComponent(snapshot)) throw new Error('组件方案格式不正确');
+    return snapshot;
+  }
   if (snapshot.kind === 'typography') {
     if (!validSharedType(snapshot)) throw new Error('字号方案格式不正确');
     return snapshot;
@@ -38,8 +44,8 @@ async function readBody(request) {
 export class PaletteSession {
   constructor(ctx, env) { this.ctx = ctx; this.env = env; this.queue = Promise.resolve(); }
   async index(record) {
-    const type = record.snapshot.kind === 'typography';
-    const table = type ? 'typography_sessions' : 'palette_sessions';
+    const type = labKind(record.snapshot);
+    const table = (type || 'palette') + '_sessions';
     await this.env.INDEX_DB.prepare(`
       INSERT INTO ${table} (id, name, updated_at, revision, backup_revision, preview_url, snapshot_json)
       VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -48,7 +54,7 @@ export class PaletteSession {
       WHERE excluded.revision >= ${table}.revision
         AND excluded.backup_revision >= ${table}.backup_revision
     `).bind(record.id, type ? record.snapshot.name : record.snapshot.draft.name, record.updatedAt, record.revision,
-      record.backup?.revision || 0, 'https://xin-deep.github.io/ainvest-chart-color-lab/' + (type ? 'typography' : 'aime') + '.html?live=' + record.id,
+      record.backup?.revision || 0, 'https://xin-deep.github.io/ainvest-chart-color-lab/' + (type || 'aime') + '.html?live=' + record.id,
       JSON.stringify(record.snapshot)).run();
   }
   async save(record) {
@@ -89,7 +95,7 @@ export class PaletteSession {
         return json({ ok: true });
       }
       if (url.pathname === '/record' && method === 'GET') return json(publicRecord(record));
-      if (url.pathname === '/backup' && method !== 'GET' && record.snapshot.kind === 'typography') {
+      if (url.pathname === '/backup' && (record.snapshot.kind === 'component' || (method !== 'GET' && record.snapshot.kind === 'typography'))) {
         const token = request.headers.get('authorization')?.replace(/^Bearer /, '') || '';
         if (!TOKEN.test(token) || await digest(token) !== record.editHash) return failure(403, '仅编辑者可访问备份');
       }
@@ -106,7 +112,7 @@ export class PaletteSession {
         if (!TOKEN.test(token) || await digest(token) !== record.editHash) return failure(403, '此链接只读，没有编辑权限');
         const input = await readBody(request), latest = await this.ctx.storage.get('record');
         if (input.revision !== latest.revision) return failure(409, '其他编辑页已更新方案，为避免覆盖已暂停同步');
-        if ((latest.snapshot.kind === 'typography') !== (input.snapshot?.kind === 'typography')) return failure(400, '方案类型不一致');
+        if (labKind(latest.snapshot) !== labKind(input.snapshot)) return failure(400, '方案类型不一致');
         latest.snapshot = validateSnapshot(input.snapshot); latest.revision++; latest.updatedAt = new Date().toISOString(); latest.origin = 'cloudflare';
         await this.save(latest);
         const payload = JSON.stringify(publicRecord(latest));
@@ -119,6 +125,7 @@ export class PaletteSession {
         const input = await readBody(request), latest = await this.ctx.storage.get('record');
         if (input.revision !== (latest.backup?.revision || 0)) return failure(409, '备份已被其他页面更新');
         if (!input.data || typeof input.data !== 'object' || Array.isArray(input.data) || encoder.encode(JSON.stringify(input.data)).length > 1000000) return failure(400, '无效或过大的备份');
+        if (record.snapshot.kind === 'component' && (!Array.isArray(input.data.plans) || !input.data.plans.length || input.data.plans.length > 100 || !input.data.plans.every(validComponent))) return failure(400, '无效的组件备份');
         if (record.snapshot.kind === 'typography' && (!Array.isArray(input.data.plans) || !input.data.plans.length || !input.data.plans.every(validType))) return failure(400, '无效的字号备份');
         latest.backup = { revision: input.revision + 1, data: input.data, updatedAt: new Date().toISOString() }; latest.origin = 'cloudflare';
         await this.save(latest);

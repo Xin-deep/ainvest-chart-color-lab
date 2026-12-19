@@ -1,0 +1,65 @@
+.component-lab .editable [data-role] {
+  cursor: auto;
+  outline: none;
+}
+.component-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.component-grid button {
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  border: 1px solid var(--line, #ddd);
+  border-radius: 8px;
+  padding: 6px;
+  overflow: hidden;
+}
+.component-grid button:hover,
+.component-grid button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.component-grid button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.component-thumb {
+  height: 94px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+  border-radius: 4px;
+  background: white;
+  color: #111;
+  pointer-events: none;
+}
+.component-thumb:has([data-appearance='dark']) {
+  background: #181818;
+  color: white;
+}
+.component-thumb .openui-block {
+  width: 350px;
+  transform-origin: center;
+}
+.component-thumb {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.component-news {
+  margin: 29px 0;
+  position: relative;
+}
+.component-news[role='button'] {
+  cursor: pointer;
+  border-radius: 8px;
+}
+.component-news[role='button']:hover {
+  outline: 1px dashed var(--accent);
+  outline-offset: 6px;
+}
+.component-news[role='button'].type-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
