@@ -45,13 +45,11 @@ const rail = `
 const bar = `<div class="nf-bar">
  <span>${icon(
    'IconContentSearch'
- )} Symbols...</span>Aime <b>AI Charts</b> Markets <span>News</span> Screener <span>Ideas</span> Terminal
+ )} Symbols...</span><button class="nf-show-aime" aria-pressed="true">Aime</button> <b>AI Charts</b> Markets <button class="nf-show-news" aria-pressed="false">News</button> Screener <span>Ideas</span> Terminal
  <small>Log In</small><div>${icon('IconTabBarTradeBold')} Portfolio</div>
  <div>${icon('')} Watchlist</div><div class="nf-actions">${icon(
   'ArchiveChats'
-)}${icon('1Z')}${icon('Group2147202908')}${icon(
-  'IconContentAlertComment'
-)}</div>
+)}${icon('1Z')}${icon('Group2147202908')}<button class="nf-notification-toggle" aria-label="Notification" aria-expanded="true" aria-controls="nf-notifications">${icon('IconContentAlertComment')}</button></div>
 </div>`;
 const prose = `
 <div class="nf-prose">In 2021, crypto went more mainstream than ever before, and there's now a growing library of books exploring Bitcoin and blockchain tech for the legions of crypto-curious.</div>
@@ -99,10 +97,10 @@ const wire = [
   'Apple unveils new augmented reality headset, sparking excitement among developers',
   'Tesla announces record deliveries, driven by demand in Europe and China',
 ];
-const news = `<div class="nf-news">
+const news = `<div class="nf-news" id="nf-notifications">
  <div class="nf-notice">Notification ${icon('Icon')}${icon(
   'IconContentSetting'
-)}${icon('IconSpecialContentMultiply20')}</div>
+)}<button class="nf-notification-close" aria-label="Close notification">${icon('IconSpecialContentMultiply20')}</button></div>
  <div class="nf-paper"><span>${icon(
    'Group1616',
    20226
@@ -149,6 +147,18 @@ const news = `<div class="nf-news">
    .join('')}</div>
 </div>`;
 
+const composer = `<div class="nf-composer">
+  <div class="nf-input">
+    <textarea aria-label="Ask Aime" rows="2" placeholder="What impact will DeWhat impact will DeepSeek’s rise ？"></textarea>
+    <div class="nf-input-tools">
+      <button disabled aria-label="Add"><img alt="" src="./assets/news/composer-plus.svg"></button>
+      <button disabled><img alt="" src="./assets/news/composer-fast.svg">Fast<img alt="" src="./assets/news/composer-down.svg"></button>
+      <button disabled aria-label="Send"><img alt="" src="./assets/news/composer-send.svg"></button>
+    </div>
+  </div>
+  <div class="nf-disclaimer">Not intended as financial advice<img alt="" src="./assets/news/composer-right.svg"></div>
+</div>`;
+
 export function newsFrame() {
   const frame = document.createElement('div');
   frame.className = 'news-frame';
@@ -158,8 +168,21 @@ export function newsFrame() {
     `<div class="nf-chat"><div class="nf-chat-bar">${icon(
       'FullScreenSize20',
       19416
-    )}${icon('IconSpecialContentMultiply20', 19416)}</div></div>` +
+    )}${icon('IconSpecialContentMultiply20', 19416)}</div>${composer}</div>` +
     story +
     news;
+  const toggle = frame.querySelector('.nf-notification-toggle');
+  const panel = frame.querySelector('.nf-news');
+  const close = panel.querySelector('.nf-notification-close');
+  function showNotifications(open) {
+    panel.inert = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    frame.classList.toggle('nf-news-closed', !open);
+  }
+  toggle.onclick = () => showNotifications(panel.inert);
+  close.onclick = () => {
+    showNotifications(false);
+    toggle.focus({ preventScroll: true });
+  };
   return frame;
 }

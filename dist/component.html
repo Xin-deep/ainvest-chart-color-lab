@@ -73,10 +73,8 @@
             </div>
             <div class="workbench-actions edit">
               <button id="copy" class="button primary">另存为</button>
+              <button id="share" class="button">分享预览</button>
             </div>
-            <button class="button mobile-share-button edit" id="share">
-              分享预览
-            </button>
             <div class="palette-tab-heading">
               <span>组件方案</span>
               <div class="palette-heading-actions edit">
@@ -87,8 +85,7 @@
             <div class="palette-tabs" id="plan"></div>
             <div class="sidebar-tabs edit">
               <button id="editTab" class="active">替换组件</button
-              ><button id="importTab">导入导出</button
-              ><button id="backupTab">云端备份</button>
+              ><button id="importTab">导入导出</button>
             </div>
           </div>
           <div class="side-scroll edit">
@@ -110,6 +107,12 @@
                   <span class="section-label">Components / 组件库</span>
                   <button id="resetAll" class="text-button">恢复全部原始</button>
                 </div>
+                <div class="segment gallery-source" aria-label="组件来源">
+                  <button data-source="openui" aria-pressed="true" class="active">OpenUI</button>
+                  <button data-source="ai" aria-pressed="false">AInvest · Compact</button>
+                </div>
+                <input type="search" id="gallerySearch" class="import-name-input" placeholder="搜索组件" aria-label="搜索组件">
+                <p id="galleryEmpty" class="editor-footnote" hidden>未找到匹配的组件</p>
                 <div id="roles" class="component-grid"></div>
               </section>
             </div>
@@ -170,19 +173,6 @@
                 </p>
               </section>
             </div>
-            <section hidden id="backups" class="panel-section">
-              <div class="section-heading">
-                <span class="section-label">Backup / 云端备份</span>
-              </div>
-              <p class="editor-footnote">
-                创建固定链接后，全部 App 和 Web
-                方案会自动备份。分享页展示未隐藏的方案。
-              </p>
-              <div class="workbench-actions">
-                <button class="button primary" id="backup">立即备份</button
-                ><button class="button" id="restore">恢复方案</button>
-              </div>
-            </section>
           </div>
           <div class="sidebar-footer">
             <span class="live-dot" role="img" hidden></span

@@ -1,3 +1,8 @@
+import { openUI } from '../assets/components/openui.js';
+import { compact } from '../assets/components/compact.js';
+
+export const catalog = { ...openUI, ...compact };
+export const label = (key) => catalog[key]?.[0] || key;
 // Stable conversation slots. New thumbnail choices can be added without changing old slots.
 export const slots = [
   'EntityHeader',
@@ -16,7 +21,7 @@ export const slots = [
   'MediaGallery',
   'QuoteCard',
 ];
-export const choices = [...slots];
+export const choices = [...slots, ...Object.keys(catalog)];
 const initial = () => Object.fromEntries(slots.map((name) => [name, name]));
 export const defaults = () => ({
   kind: 'component',

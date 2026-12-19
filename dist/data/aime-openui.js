@@ -425,7 +425,7 @@ export const gallery = {
   "Image": {
     "blocks": [
       {
-        "src": "https://science.nasa.gov/wp-content/uploads/2023/05/earth-1-jpg.webp?w=1600",
+        "src": "./assets/components/images/earth.jpg",
         "alt": "Earth from space, with Africa and the Indian Ocean in view",
         "caption": "Earth from space · NASA"
       }
@@ -436,14 +436,14 @@ export const gallery = {
       {
         "items": [
           {
-            "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Tesla_Model_3_RWD_Facelift_Midnight_Silver_Metallic_-_front.jpg/960px-Tesla_Model_3_RWD_Facelift_Midnight_Silver_Metallic_-_front.jpg",
+            "src": "./assets/components/images/model-3.jpg",
             "alt": "Grey Tesla Model 3 in a showroom",
             "title": "Model 3",
             "credit": "Ethan Llamas · CC BY-SA 4.0",
             "link": "https://commons.wikimedia.org/wiki/File:Tesla_Model_3_RWD_Facelift_Midnight_Silver_Metallic_-_front.jpg"
           },
           {
-            "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Tesla_Model_Y_Standard_front_view_dllu.jpg/960px-Tesla_Model_Y_Standard_front_view_dllu.jpg",
+            "src": "./assets/components/images/model-y.jpg",
             "alt": "White Tesla Model Y, front view",
             "title": "Model Y",
             "credit": "Dllu · CC BY-SA 4.0",

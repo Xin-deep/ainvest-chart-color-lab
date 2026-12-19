@@ -1,6 +1,6 @@
-import { validComponent, validSharedComponent } from '../dist/lib/component.js';
+import { validSharedComponent } from '../dist/lib/component.js';
 const labKind = snapshot => ['component', 'typography'].includes(snapshot?.kind) ? snapshot.kind : null;
-import { validType, validSharedType } from '../dist/lib/typography.js';
+import { validSharedType } from '../dist/lib/typography.js';
 // GitHub Pages stays the frontend. This Worker replaces the Supabase RPCs and Realtime channel.
 const ID = /^[a-f0-9]{32}$/;
 const TOKEN = /^[a-f0-9]{64}$/;
@@ -95,10 +95,7 @@ export class PaletteSession {
         return json({ ok: true });
       }
       if (url.pathname === '/record' && method === 'GET') return json(publicRecord(record));
-      if (url.pathname === '/backup' && (record.snapshot.kind === 'component' || (method !== 'GET' && record.snapshot.kind === 'typography'))) {
-        const token = request.headers.get('authorization')?.replace(/^Bearer /, '') || '';
-        if (!TOKEN.test(token) || await digest(token) !== record.editHash) return failure(403, '仅编辑者可访问备份');
-      }
+      if (url.pathname === '/backup' && labKind(record.snapshot)) return failure(404, '此工作台不提供云端备份');
       if (url.pathname === '/backup' && method === 'GET') return json(record.backup || { revision: 0, data: null });
       if (url.pathname === '/events' && method === 'GET') {
         if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return failure(426, '需要 WebSocket 连接');
@@ -125,8 +122,6 @@ export class PaletteSession {
         const input = await readBody(request), latest = await this.ctx.storage.get('record');
         if (input.revision !== (latest.backup?.revision || 0)) return failure(409, '备份已被其他页面更新');
         if (!input.data || typeof input.data !== 'object' || Array.isArray(input.data) || encoder.encode(JSON.stringify(input.data)).length > 1000000) return failure(400, '无效或过大的备份');
-        if (record.snapshot.kind === 'component' && (!Array.isArray(input.data.plans) || !input.data.plans.length || input.data.plans.length > 100 || !input.data.plans.every(validComponent))) return failure(400, '无效的组件备份');
-        if (record.snapshot.kind === 'typography' && (!Array.isArray(input.data.plans) || !input.data.plans.length || !input.data.plans.every(validType))) return failure(400, '无效的字号备份');
         latest.backup = { revision: input.revision + 1, data: input.data, updatedAt: new Date().toISOString() }; latest.origin = 'cloudflare';
         await this.save(latest);
         return json({ revision: latest.backup.revision, updatedAt: latest.backup.updatedAt });

@@ -27,13 +27,11 @@ import {
   discoverSyncBase,
   readOwner,
   saveOwner,
-  readBackupRevision,
-  saveBackupRevision,
 } from './lib/live-sync.js';
 
 import * as library from './lib/component.js';
 import { openUiExamples } from './scenes/type-openui.js';
-import { thumbnails } from './scenes/component-editor.js';
+import { thumbnails, revealChoice } from './scenes/component-editor.js';
 
 const components = document.body.classList.contains('component-lab');
 const kind = components ? 'component' : 'typography';
@@ -79,7 +77,7 @@ function collapse(value) {
 }
 $('collapse').onclick = () => collapse(true);
 $('open').onclick = () => collapse(false);
-const tabs = { editor: 'editTab', imports: 'importTab', backups: 'backupTab' };
+const tabs = { editor: 'editTab', imports: 'importTab' };
 function tab(shown) {
   for (const [panel, button] of Object.entries(tabs)) {
     $(panel).hidden = panel !== shown;
@@ -167,11 +165,6 @@ let device = 'web',
   pending = false;
 let generation = 0,
   retryTimer,
-  backupTimer,
-  backupBusy = false,
-  backupPending = false,
-  backupState = session ? 'ok' : '',
-  backupJSON = '',
   connecting = false,
   connected = false,
   paused = false;
@@ -242,6 +235,52 @@ function historyState() {
 
 const frame = newsFrame();
 const chat = frame.querySelector('.nf-chat');
+const story = frame.querySelector('.nf-story');
+const center = document.createElement('div');
+center.className = 'nf-story nf-component-preview';
+story.before(center);
+story.hidden = true;
+const showNews = frame.querySelector('.nf-show-news');
+const showAime = frame.querySelector('.nf-show-aime');
+let previewSlot = library.slots[0];
+function renderSelectedComponent() {
+  if (!frame.isConnected) return;
+  if (components && role !== 'News') previewSlot = role;
+  if (!components && role.includes('.')) previewSlot = role.split('.')[0];
+  const source = [...chat.querySelectorAll('.openui-block')].find(
+    block => block.dataset.slot === previewSlot
+  );
+  if (!source) return;
+  const name = source.dataset.component;
+  let block = center.firstElementChild;
+  if (block?.dataset.component !== name) {
+    center.replaceChildren();
+    openUiExamples(center, [name]);
+    block = center.firstElementChild;
+    center.scrollTop = 0;
+  }
+  block.dataset.appearance = source.dataset.appearance;
+  if (!components) {
+    const styles = source.shadowRoot.querySelectorAll('[data-role]');
+    block.shadowRoot.querySelectorAll('[data-role]').forEach((node, index) => {
+      node.style.cssText = styles[index].style.cssText;
+    });
+  }
+}
+function switchCenter(news) {
+  if (center.hidden === news) return;
+  center.hidden = news;
+  story.hidden = !news;
+  showNews.setAttribute('aria-pressed', news);
+  showAime.setAttribute('aria-pressed', !news);
+  if (!news && role === 'News') {
+    role = firstRole;
+    controls();
+  }
+  preview();
+}
+showNews.onclick = () => switchCenter(story.hidden);
+showAime.onclick = () => switchCenter(false);
 const originalNews = frame.querySelector('.nf-point');
 const newsSlot = document.createElement('div');
 if (components) {
@@ -252,7 +291,7 @@ if (components) {
 function renderNews() {
   const name = current().web.News;
   newsSlot.replaceChildren();
-  newsSlot.dataset.component = name === 'News' ? 'Contradiction Point' : name;
+  newsSlot.dataset.component = name === 'News' ? 'Contradiction Point' : library.label(name);
   if (name === 'News') newsSlot.append(originalNews);
   else {
     openUiExamples(newsSlot, [name]);
@@ -296,9 +335,12 @@ function preview() {
   if (full) {
     if (!frame.isConnected) $('boards').replaceChildren(frame);
     chat.querySelector('figure')?.remove();
-    if (components) renderNews();
+    if (components && !story.hidden) renderNews();
     scaleWeb();
-  } else $('boards').replaceChildren();
+  } else {
+    center.replaceChildren();
+    $('boards').replaceChildren();
+  }
   const target = full ? chat : $('boards');
   for (const d of ['app', 'web']) {
     $(d).setAttribute('aria-pressed', side === d);
@@ -315,6 +357,19 @@ function preview() {
     const nativeComponents = [...article.querySelectorAll('.openui-block')];
     const nativeText = nativeComponents.flatMap((component) => {
       component.dataset.appearance = $('boards').dataset.aimeTheme || 'light';
+      if (viewer && full) {
+        component.tabIndex = 0;
+        component.onclick = event => {
+          if (event.composedPath().some(node => node instanceof HTMLAnchorElement)) return;
+          previewSlot = component.dataset.slot;
+          if (components) role = previewSlot;
+          switchCenter(false);
+          renderSelectedComponent();
+        };
+        component.onkeydown = event => {
+          if (event.key === 'Enter') component.click();
+        };
+      }
       if (components) {
         if (editable) bindSlot(component);
         return [];
@@ -354,6 +409,7 @@ function preview() {
           if (event.target.closest('a')) return;
           event.stopPropagation();
           role = id;
+          if (native && full) switchCenter(false);
           collapse(false);
           tab('editor');
           controls();
@@ -367,7 +423,8 @@ function preview() {
     }
     if (comparison && !mobile.matches) figure.append(caption);
     figure.append(article);
-    target.append(figure);
+    if (full) chat.insertBefore(figure, chat.querySelector('.nf-composer'));
+    else target.append(figure);
     figure.scrollTop = offsets[full ? 0 : target.children.length - 1] || 0;
   }
   if (comparison && !mobile.matches) board(comparison, false);
@@ -381,11 +438,12 @@ function bindSlot(block) {
   block.onclick = event => {
     event.preventDefault();
     role = block.dataset.slot;
+    if (role !== 'News') switchCenter(false);
     collapse(false);
     tab('editor');
     controls();
     markSelection();
-    $('roles').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+    revealChoice(current()[device][role]);
   };
   block.onkeydown = event => {
     if (['Enter', ' '].includes(event.key)) {
@@ -404,10 +462,10 @@ function replaceComponent(name, side = device) {
 }
 function componentControls() {
   const name = current()[device][role];
-  $('selected').textContent = name === 'News' ? 'Contradiction Point' : name;
+  $('selected').textContent = name === 'News' ? 'Contradiction Point' : library.label(name);
   if (!$('roles').childElementCount)
     thumbnails($('roles'), replaceComponent, $('boards').dataset.aimeTheme || 'light');
-  for (const button of $('roles').children) {
+  for (const button of $('roles').querySelectorAll('[data-choice]')) {
     button.disabled = !!current().locked;
     button.setAttribute('aria-pressed', button.dataset.choice === name);
   }
@@ -418,8 +476,11 @@ function componentControls() {
 }
 // Outline the component that owns the selected role, and the matching text inside it.
 function markSelection(scroll = false) {
-  const article = $('boards').querySelector('article.editable');
-  if (!article) return;
+  renderSelectedComponent();
+  for (const article of $('boards').querySelectorAll('article.editable'))
+    markArticle(article, scroll);
+}
+function markArticle(article, scroll) {
   if (components) {
     newsSlot.classList.toggle('type-selected', role === 'News');
     for (const block of article.querySelectorAll('[data-slot]')) {
@@ -529,6 +590,7 @@ function controls() {
       b.append(info);
       b.onclick = () => {
         role = id;
+        if (device === 'web' && role.includes('.')) switchCenter(false);
         controls();
         markSelection(true);
       };
@@ -758,80 +820,15 @@ function recovery(message) {
 async function detachSession() {
   clearTimeout(timer);
   clearTimeout(retryTimer);
-  clearTimeout(backupTimer);
   generation++;
   pending = false;
-  backupPending = false;
   await writeTask.catch(() => {});
-  while (backupBusy) await new Promise((resolve) => setTimeout(resolve, 20));
   session = null;
-  backupState = backupJSON = '';
   dot('');
 }
-const backupNote = () =>
-  ({
-    ok: '已备份到云端。清空本地或换电脑后，打开编辑链接就能找回，所以编辑链接不要外传。',
-    retrying: '备份暂时失败，正在重试。',
-    conflict: '另一个页面更新了备份，这里已暂停备份，刷新后会合并。',
-    rejected: '最近的修改还没有备份到云端，目前只存在这个浏览器里。',
-    off: `云端备份还没开启，${subject}方案目前只存在这个浏览器里。`,
-  })[backupState] || `云端备份暂不可用，${subject}方案目前只存在这个浏览器里。`;
-const canBackup = () => ['ok', 'retrying', 'rejected'].includes(backupState);
 // Sending the same data again cannot help here; the next edit tries once more.
 const rejectedNote =
   '同步服务不接受当前方案格式，修改已保存在本机。需要先更新同步服务（Worker）。';
-function queueBackup() {
-  if (!session || paused || !canBackup()) return;
-  backupPending = true;
-  clearTimeout(backupTimer);
-  backupTimer = setTimeout(flushBackup, 1000);
-}
-async function flushBackup() {
-  backupTimer = null;
-  if (!session || paused || backupBusy || !backupPending || !canBackup())
-    return;
-  const owner = session,
-    epoch = generation,
-    json = JSON.stringify(components ? { plans, active } : { plans, active, editToken: owner.token });
-  backupPending = false;
-  if (json === backupJSON) {
-    backupState = 'ok';
-    return;
-  }
-  backupBusy = true;
-  try {
-    const result = await client.saveBackup(
-      owner.id,
-      owner.token,
-      owner.backup || 0,
-      JSON.parse(json)
-    );
-    if (epoch !== generation) return;
-    owner.backup = result.revision;
-    backupJSON = json;
-    backupState = 'ok';
-    saveBackupRevision(owners, base, owner.id, result.revision);
-    store();
-    status('已同步 · 已自动备份', true);
-  } catch (error) {
-    if (epoch !== generation || document.querySelector('main').inert) return;
-    // Backups pause on their own; the fixed link keeps syncing.
-    if (error.status === 409) {
-      backupState = 'conflict';
-      toast('另一个页面更新了备份，这里已暂停备份；刷新后会合并');
-    } else if (error.status === 503) backupState = 'off';
-    else if (error.status === 400) backupState = 'rejected';
-    else {
-      backupState = 'retrying';
-      backupPending = true;
-      backupTimer = setTimeout(flushBackup, 5000);
-    }
-    status(backupState === 'rejected' ? rejectedNote : backupNote());
-  } finally {
-    backupBusy = false;
-    if (backupPending && !paused && !backupTimer) queueBackup();
-  }
-}
 async function sync() {
   if (paused) throw Error('同步已暂停，请重新载入或复制方案');
   if (busy) {
@@ -862,14 +859,12 @@ async function sync() {
       if (epoch === generation) {
         dot('connected');
         status('已同步 · 查看页面自动更新', true);
-        queueBackup();
       }
     } catch (error) {
       if (epoch !== generation) return;
       pending = true;
       if ([403, 409].includes(error.status)) recovery('同步冲突，已暂停同步');
       else if (error.status === 400) {
-        backupState = 'rejected';
         dot('disconnected');
         status(rejectedNote);
         error.message = rejectedNote;
@@ -1092,7 +1087,10 @@ for (const d of ['app', 'web'])
   $(d).onclick = () => {
     device = d;
     if (!components || role === 'News') role = firstRole;
-    if (!viewer) controls();
+    if (!viewer) {
+      controls();
+      if (components) revealChoice(current()[device][role]);
+    }
     preview();
   };
 for (const t of ['light', 'dark'])
@@ -1122,9 +1120,7 @@ async function ensureLink() {
     token
   );
   saveOwner(owners, base, id, token);
-  session = { id, revision, token, backup: 0, dirty: true };
-  backupState = 'ok';
-  backupJSON = '';
+  session = { id, revision, token, dirty: true };
   connected = true;
   store();
   pending = true;
@@ -1203,10 +1199,10 @@ function showShareUrl(title, description, url) {
   if (session && !url.includes('#snapshot=')) {
     const editUrl = new URL(location.pathname, location.origin);
     editUrl.searchParams.set('edit', session.id);
-    if (components) editUrl.hash = 'token=' + session.token;
+    editUrl.hash = 'token=' + session.token;
     shareNote(
       dialog,
-      '编辑链接可恢复全部方案（含隐藏方案）及编辑权限，请勿外传。'
+      '编辑链接可在其他设备上编辑已分享的方案，请勿外传。'
     );
     const editField = document.createElement('textarea');
     editField.className = 'code-area';
@@ -1263,9 +1259,7 @@ function openShare() {
   );
   shareNote(
     dialog,
-    session
-      ? backupNote()
-      : `同一浏览器会复用上次创建的链接；首次使用才新建。创建后全部${subject}方案会自动备份到云端。`
+    '同一浏览器会复用固定链接。隐藏方案只保存在本机，可通过导出全部方案留存。'
   );
   shareButton(dialog, '分享静态快照', () => {
     const bytes = new TextEncoder().encode(JSON.stringify(current()));
@@ -1306,62 +1300,10 @@ function openShare() {
     );
   }
 }
-const actions = {
-  async share() {
-    openShare();
-  },
-  async backup() {
-    await ensureLink();
-    while (backupBusy) await new Promise((resolve) => setTimeout(resolve, 20));
-    if (backupState === 'conflict') throw Error(backupNote());
-    clearTimeout(backupTimer);
-    backupState = 'ok';
-    backupJSON = '';
-    backupPending = true;
-    await flushBackup();
-    if (backupState !== 'ok') throw Error(backupNote());
-  },
-  async restore() {
-    if (!session) return status('本机还没有关联的备份');
-    const result = await client.readBackup(session.id, session.token);
-    if (!result.data) return status('暂无云端备份');
-    const list = result.data.plans;
-    if (!list?.length || !list.every(validType)) throw Error('备份格式不正确');
-    if (
-      !(await ask(
-        '恢复方案',
-        undefined,
-        `合并云端备份到本机${subject}方案，同名身份的方案使用云端版本？`
-      ))
-    )
-      return;
-    session.backup = result.revision;
-    backupState = 'ok';
-    saveBackupRevision(owners, base, session.id, result.revision);
-    const merged = new Map(plans.map((plan) => [plan.id, plan]));
-    for (const plan of list.map(identify)) merged.set(plan.id, plan);
-    plans = [...merged.values()];
-    active = 0;
-    controls();
-    changed();
-  },
+$('share').onclick = () => {
+  if (!client) return status('同步服务未就绪');
+  openShare();
 };
-for (const [id, action] of Object.entries(actions))
-  $(id).onclick = async () => {
-    if (!client) return status('同步服务未就绪');
-    const disable = (value) =>
-      Object.keys(actions).forEach((k) => ($(k).disabled = value));
-    disable(true);
-    status(id === 'share' ? '正在创建或读取固定链接…' : '正在处理…');
-    try {
-      await action();
-    } catch (e) {
-      status(e.message);
-      await ask('操作失败', undefined, e.message);
-    } finally {
-      disable(false);
-    }
-  };
 
 let received = false;
 // Opening an edit link and reopening this browser's own link follow the same steps.
@@ -1373,29 +1315,13 @@ async function connectOwner(id) {
   try {
     const record = await client.get(id);
     if (!validSharedType(record.snapshot)) throw Error(`此链接不是${subject}方案`);
-    let backup = null,
-      backupError = null;
-    const credential = (same && session.token) || readOwner(owners, base, id) ||
-      (components && edit === id && new URLSearchParams(location.hash.slice(1)).get('token'));
-    try {
-      backup = await client.readBackup(id, components ? credential : undefined);
-    } catch (error) {
-      backupError = error;
-    }
     if (epoch !== generation) return;
-    if (components && backupError && backupError.status !== 403) throw backupError;
-    const token = components ? (backupError ? null : credential) : credential || backup?.data?.editToken;
+    const token = (same && session.token) || readOwner(owners, base, id) ||
+      (edit === id && new URLSearchParams(location.hash.slice(1)).get('token'));
     if (!/^[a-f0-9]{64}$/.test(token || '')) {
       location.replace(location.pathname + '?live=' + id);
       return;
     }
-    const known = same
-      ? session.backup || 0
-      : readBackupRevision(owners, base, id);
-    const backupPlans = backup?.data?.plans?.every?.(validType)
-      ? backup.data.plans
-      : null;
-    const backupChanged = !!backupPlans && backup.revision !== known;
     const recordChanged =
       same &&
       record.revision !== session.revision &&
@@ -1403,16 +1329,16 @@ async function connectOwner(id) {
     const unsynced = same && session.dirty !== false;
     if (recordChanged && unsynced)
       return recovery('云端版本已变化，请重新载入或复制方案');
-    if (!same || recordChanged || backupChanged) {
+    if (!same || recordChanged) {
       const selected = same
         ? current().id
         : record.snapshot.plans?.[record.snapshot.active]?.id;
       // Plans already in this browser win only while they hold newer edits.
       plans = mergePlans(
         same || saved ? plans : [],
-        backupPlans,
+        null,
         record.snapshot.plans || [record.snapshot],
-        { cloudWins: !unsynced && (recordChanged || backupChanged) }
+        { cloudWins: !unsynced && (!same || recordChanged) }
       );
       active = Math.max(
         0,
@@ -1423,17 +1349,9 @@ async function connectOwner(id) {
       id,
       token,
       revision: record.revision,
-      backup: backup ? backup.revision : known,
       dirty: unsynced,
     };
-    backupState = !backupError
-      ? 'ok'
-      : backupError.status === 503
-        ? 'off'
-        : 'retrying';
-    backupJSON = backup?.data ? JSON.stringify(backup.data) : '';
     saveOwner(owners, base, id, token);
-    saveBackupRevision(owners, base, id, session.backup);
     pending =
       JSON.stringify(record.snapshot) !== JSON.stringify(sharedSnapshot());
     if (!pending) session.dirty = false;
@@ -1444,14 +1362,13 @@ async function connectOwner(id) {
     if (edit) window.history.replaceState(null, '', location.pathname);
     dot('connected');
     status(
-      !same && backupPlans ? '已恢复云端备份' : '已连接 · 自动同步',
+      '已连接 · 自动同步',
       true
     );
   } finally {
     connecting = false;
   }
   if (pending) await sync();
-  else queueBackup();
 }
 async function start() {
   if (snapshotHash !== null) {
@@ -1524,5 +1441,4 @@ window.addEventListener('online', () => {
     return;
   }
   sync().catch(() => {});
-  queueBackup();
 });

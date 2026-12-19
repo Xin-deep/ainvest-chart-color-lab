@@ -51,13 +51,12 @@ const result = await api('', 'POST', { clientId: crypto.randomUUID().replaceAll(
 assert.equal(result.status, 201, JSON.stringify(result.data));
 const path = '/' + result.data.id;
 assert.equal((await api(path, 'PUT', {revision:1,snapshot}, token)).status,400);
-assert.equal((await api(path + '/backup','PUT',{revision:0,data:{plans:[type]}},token)).status,200);
-assert.equal((await api(path + '/backup')).status,200);
-assert.deepEqual((await api(path + '/backup','GET',null,token)).data.data.plans,[type]);
+assert.equal((await api(path + '/backup','PUT',{revision:0,data:{plans:[type]}},token)).status,404);
+assert.equal((await api(path + '/backup')).status,404);
 type.app.h1.fontSize = 99;
 assert.equal((await api(path,'PUT',{revision:1,snapshot:type},token)).status,400);
 type.app.h1.fontSize = 27;
 type.web['MetricGrid.uiValue'].fontSize = 30;
 assert.equal((await api(path,'PUT',{revision:1,snapshot:type},token)).status,200);
 assert.deepEqual((await api(path)).data.snapshot,type);
-console.log('Typography sync and backup verified');
+console.log('Typography sync verified, backups disabled');

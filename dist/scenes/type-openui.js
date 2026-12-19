@@ -1,3 +1,4 @@
+import { renderGallery } from './component-gallery.js';
 import { fragments } from '../data/aime-openui-native.js';
 
 // Use the supplied renderer's exact component CSS, isolated from the Lab's own styles.
@@ -93,6 +94,10 @@ export function openUiExamples(parent, names) {
     section.className = 'openui-block';
     section.dataset.component = name;
     const shadow = section.attachShadow({ mode: 'open' });
+    if (!fragments[name] && renderGallery(section, shadow, name)) {
+      parent.append(section);
+      continue;
+    }
     shadow.adoptedStyleSheets = [sheet, labSheet];
     shadow.innerHTML = fragments[name].join('');
     assignRoles(shadow, name);

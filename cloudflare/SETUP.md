@@ -59,5 +59,4 @@ npm run dev:cloudflare
 所以改动 `cloudflare/worker.js`，或改动该文件里的方案字段、对话文字角色和取值范围后（新增组件角色除外），
 要先执行 `npm run deploy:cloudflare`，再合并。否则线上会提示同步服务不接受当前方案格式。
 
-D1 的 typography_sessions 只索引当前分享快照。整套方案自动备份在 Durable Object 中，
-打开编辑链接可以找回编辑凭证和全部方案。
+组件工作台还需应用 0004_component.sql。字号和组件工作台只同步分享快照，不读写云端备份。
