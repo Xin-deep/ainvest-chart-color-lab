@@ -1,3 +1,6 @@
+import { marketsPage } from './markets-page.js';
+import { tradingPage, drawCandles } from './trading-page.js';
+
 // Only static design content goes into this template. Editable content is mounted separately.
 const icon = (name, group = 5573, ext = 'svg') =>
   `<img alt="" src="./assets/news/${group}-img${name}.${ext}">`;
@@ -45,7 +48,7 @@ const rail = `
 const bar = `<div class="nf-bar">
  <span>${icon(
    'IconContentSearch'
- )} Symbols...</span><button class="nf-show-aime" aria-pressed="true">Aime</button> <b>AI Charts</b> Markets <button class="nf-show-news" aria-pressed="false">News</button> Screener <span>Ideas</span> Terminal
+ )} Symbols...</span><button class="nf-show-aime" aria-pressed="true">Aime</button> <b>AI Charts</b> <button class="nf-show-markets" aria-pressed="false">Markets</button> <button class="nf-show-news" aria-pressed="false">News</button> Screener <span>Ideas</span> <button class="nf-show-terminal" aria-pressed="false">Terminal</button>
  <small>Log In</small><div>${icon('IconTabBarTradeBold')} Portfolio</div>
  <div>${icon('')} Watchlist</div><div class="nf-actions">${icon(
   'ArchiveChats'
@@ -170,7 +173,11 @@ export function newsFrame() {
       19416
     )}${icon('IconSpecialContentMultiply20', 19416)}</div>${composer}</div>` +
     story +
+    marketsPage +
+    tradingPage +
     news;
+  const chart = frame.querySelector('.nf-candles');
+  new ResizeObserver(() => drawCandles(chart)).observe(chart);
   const toggle = frame.querySelector('.nf-notification-toggle');
   const panel = frame.querySelector('.nf-news');
   const close = panel.querySelector('.nf-notification-close');
@@ -184,5 +191,5 @@ export function newsFrame() {
     showNotifications(false);
     toggle.focus({ preventScroll: true });
   };
-  return frame;
+  return { frame, showNotifications, notificationsOpen: () => !panel.inert };
 }

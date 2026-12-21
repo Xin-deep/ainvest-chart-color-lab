@@ -1,3 +1,10 @@
+## 0.30.0 · 2026-12-21
+
+- Component Lab 和 Typography Lab 的 Web 预览：点顶部的 Markets，右侧切换到 AAPL 公司资料页；点 Terminal，切换到 Trading Studio 市场页，并自动收起通知栏。
+- Component Lab 可以替换 Markets 页的 Revenue Mix，以及 Terminal 页的 Chart、Quick Quote、Top Gainers、Top Losers 和 Trending Tickers。替换后右上角出现 Reset，点击恢复原始内容；News 页的可替换位置也有这个按钮。
+- Terminal 页的块可以拖动标题栏停靠或对调位置，拖分隔线调整大小。布局随方案保存，支持撤销、分享和一键恢复默认。
+- 旧方案和已有分享链接不受影响。要分享替换过 Markets、Terminal 内容或调整过布局的方案，需要先更新同步服务（Worker）。
+
 ## 0.29.3 · 2026-12-21
 
 - Component Lab 的「可视化图表」下不再显示「独有」「缺少变体」「对齐」标签和筛选，这些标签只用于对比 OpenUI 和 Compact 组件。

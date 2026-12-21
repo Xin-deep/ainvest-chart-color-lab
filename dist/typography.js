@@ -30,6 +30,9 @@ import {
 } from './lib/live-sync.js';
 
 import * as library from './lib/component.js';
+import { revenueMix } from './scenes/revenue-mix.js';
+import { tradingDesk } from './scenes/trading-desk.js';
+import { defaultDesk } from './lib/dock-layout.js';
 import { openUiExamples } from './scenes/type-openui.js';
 import { thumbnails, revealChoice } from './scenes/component-editor.js';
 
@@ -42,7 +45,7 @@ const validSharedType = components ? library.validSharedComponent : validSharedT
 const upgradePlan = components ? (plan) => plan : upgradeTypography;
 const firstRole = components ? library.slots[0] : 'body';
 
-const VERSION = '0.29.3';
+const VERSION = '0.30.0';
 
 const $ = (id) => document.getElementById(id);
 const key = 'ainvest:' + kind + ':v1';
@@ -170,6 +173,15 @@ if (!viewer)
       } catch {}
     }
   });
+// A component that has left the gallery falls back to the position's original content.
+if (components)
+  for (const plan of saved?.plans || [])
+    for (const side of ['app', 'web'])
+      for (const [slot, name] of Object.entries(plan[side]))
+        if (typeof name === 'string' && name !== slot && !library.choices.includes(name)) {
+          if (library.slots.includes(slot) || slot === 'News') plan[side][slot] = slot;
+          else delete plan[side][slot];
+        }
 let plans = saved?.plans?.map(identify) || [identify(defaults())],
   active = saved?.active || 0,
   session = saved?.session;
@@ -251,19 +263,25 @@ function historyState() {
     JSON.stringify(planStyles(current())) === JSON.stringify({ app, web });
 }
 
-const frame = newsFrame();
+const { frame, showNotifications, notificationsOpen } = newsFrame();
 const chat = frame.querySelector('.nf-chat');
 const story = frame.querySelector('.nf-story');
 const center = document.createElement('div');
 center.className = 'nf-story nf-component-preview';
 story.before(center);
 story.hidden = true;
-const showNews = frame.querySelector('.nf-show-news');
-const showAime = frame.querySelector('.nf-show-aime');
+const views = {
+  aime: center,
+  news: story,
+  markets: frame.querySelector('.nf-markets'),
+  terminal: frame.querySelector('.nf-trading'),
+};
+let view = 'aime',
+  reopenNotifications = false;
 let previewSlot = library.slots[0];
 function renderSelectedComponent() {
   if (!frame.isConnected) return;
-  if (components && role !== 'News') previewSlot = role;
+  if (components && !library.pageSlots[role]) previewSlot = role;
   if (!components && role.includes('.')) previewSlot = role.split('.')[0];
   const source = [...chat.querySelectorAll('.openui-block')].find(
     block => block.dataset.slot === previewSlot
@@ -285,20 +303,32 @@ function renderSelectedComponent() {
     });
   }
 }
-function switchCenter(news) {
-  if (center.hidden === news) return;
-  center.hidden = news;
-  story.hidden = !news;
-  showNews.setAttribute('aria-pressed', news);
-  showAime.setAttribute('aria-pressed', !news);
-  if (!news && role === 'News') {
+function showView(next) {
+  if (view === next) return;
+  // The trading desk needs the full width; leaving it puts the notifications back.
+  if (next === 'terminal') {
+    reopenNotifications = notificationsOpen();
+    showNotifications(false);
+  } else if (view === 'terminal' && reopenNotifications) showNotifications(true);
+  view = next;
+  for (const [name, pane] of Object.entries(views)) {
+    pane.hidden = name !== view;
+    frame.querySelector('.nf-show-' + name).setAttribute('aria-pressed', name === view);
+  }
+  if (view === 'markets') {
+    const active = frame.querySelector('.nf-stock-tabs .active');
+    const tabs = active.parentElement;
+    tabs.scrollLeft = active.offsetLeft + active.offsetWidth + 16 - tabs.clientWidth;
+  }
+  if (library.pageSlots[role] && library.slotView(role) !== view) {
     role = firstRole;
     controls();
   }
   preview();
 }
-showNews.onclick = () => switchCenter(story.hidden);
-showAime.onclick = () => switchCenter(false);
+for (const name of Object.keys(views))
+  frame.querySelector('.nf-show-' + name).onclick = () =>
+    showView(view === name ? 'aime' : name);
 const originalNews = frame.querySelector('.nf-point');
 const newsSlot = document.createElement('div');
 if (components) {
@@ -306,18 +336,110 @@ if (components) {
   newsSlot.dataset.slot = 'News';
   newsSlot.className = 'component-news';
 }
-function renderNews() {
-  const name = current().web.News;
-  newsSlot.replaceChildren();
-  newsSlot.hidden = hiddenChoices.has(name);
-  if (newsSlot.hidden) return;
-  newsSlot.dataset.component = name === 'News' ? 'Contradiction Point' : library.label(name);
-  if (name === 'News') newsSlot.append(originalNews);
+const originalMarkets = revenueMix();
+const marketsSlot = frame.querySelector('.nf-markets-slot');
+if (components) {
+  marketsSlot.dataset.slot = 'Markets';
+  marketsSlot.classList.add('component-news');
+}
+const chosen = (slot, side = device) =>
+  current()[side][slot] ?? library.pageSlots[slot];
+const { choiceLabel } = library;
+function renderPageSlot(host, name) {
+  host.replaceChildren();
+  host.hidden = hiddenChoices.has(name);
+  if (host.hidden) return;
+  host.dataset.component = choiceLabel(name);
+  if (name === 'News') host.append(originalNews);
   else {
-    openUiExamples(newsSlot, [name]);
-    newsSlot.firstElementChild.dataset.appearance = $('boards').dataset.aimeTheme || 'light';
+    if (name === 'Markets') host.append(originalMarkets);
+    else openUiExamples(host, [name]);
+    host.firstElementChild.dataset.appearance = $('boards').dataset.aimeTheme || 'light';
   }
-  if (!viewer) bindSlot(newsSlot);
+  if (!components || viewer) return;
+  bindSlot(host);
+  const slot = host.dataset.slot;
+  // A replaced position holds a reset button, so it is a group rather than a button.
+  host.setAttribute('role', name === slot ? 'button' : 'group');
+  if (name !== slot && !current().locked) host.append(resetButton(slot, host));
+}
+function resetButton(slot, host) {
+  const button = document.createElement('button');
+  button.className = 'nf-block-reset';
+  button.textContent = 'Reset';
+  button.title = '恢复为 ' + choiceLabel(slot);
+  button.setAttribute('aria-label', button.title);
+  button.onclick = (event) => {
+    event.stopPropagation();
+    role = slot;
+    replaceComponent(slot);
+    host.focus({ preventScroll: true });
+  };
+  button.onkeydown = (event) => event.stopPropagation();
+  return button;
+}
+// Terminal blocks: each can be replaced, reset and docked elsewhere on the desk.
+const canArrange = () => components && !viewer && !current().locked;
+const desk = tradingDesk(views.terminal, { editable: canArrange, commit: saveDesk });
+const deskOriginals = new Map(
+  Object.entries(desk.sections).map(([id, section]) => [id, [...section.childNodes]])
+);
+const layoutReset = views.terminal.querySelector('.nf-layout-reset');
+layoutReset.onclick = () => saveDesk(defaultDesk());
+function saveDesk(layout) {
+  if (!canArrange()) return;
+  remember();
+  if (JSON.stringify(layout) === JSON.stringify(defaultDesk())) delete current().web.TerminalLayout;
+  else current().web.TerminalLayout = layout;
+  controls();
+  changed();
+}
+function renderBlock(id, section) {
+  const name = chosen(id, 'web');
+  const hidden = hiddenChoices.has(name);
+  const state = name + (hidden ? ':hidden' : '');
+  section.dataset.component = choiceLabel(name);
+  // Unchanged blocks are left alone so their charts do not reload on every edit.
+  if (section.dataset.shown !== state) {
+    section.dataset.shown = state;
+    section.classList.toggle('nf-replaced', name !== id);
+    if (name === id) section.replaceChildren(...deskOriginals.get(id));
+    else {
+      const head = document.createElement('div');
+      head.className = 'nf-widget-head';
+      head.innerHTML = '<span>⠿</span><b></b><i></i><div></div>';
+      head.querySelector('b').textContent = choiceLabel(name);
+      const body = document.createElement('div');
+      body.className = 'nf-block-body';
+      section.replaceChildren(head, body);
+      if (!hidden) openUiExamples(body, [name]);
+      if (!viewer) head.lastElementChild.append(resetButton(id, section));
+    }
+  }
+  const block = section.querySelector('.nf-block-body > .openui-block');
+  if (block) block.dataset.appearance = $('boards').dataset.aimeTheme || 'light';
+  if (viewer) return;
+  const reset = section.querySelector('.nf-block-reset');
+  if (reset) reset.hidden = !!current().locked;
+  section.dataset.slot = id;
+  bindSlot(section);
+  // The block holds its own reset button, so it is a group rather than a button.
+  section.setAttribute('role', 'group');
+  const select = section.onkeydown;
+  section.onkeydown = (event) => {
+    if (event.target !== section) return;
+    if (event.altKey && event.key.startsWith('Arrow')) {
+      event.preventDefault();
+      desk.swapToward(id, event.key);
+    } else select(event);
+  };
+}
+function renderDesk() {
+  if (!components) return;
+  desk.setLayout(current().web.TerminalLayout);
+  views.terminal.classList.toggle('nf-editable', canArrange());
+  layoutReset.hidden = !canArrange() || !current().web.TerminalLayout;
+  for (const [id, section] of Object.entries(desk.sections)) renderBlock(id, section);
 }
 let fit = true;
 const minWebWidth = 1440;
@@ -355,7 +477,10 @@ function preview() {
   if (full) {
     if (!frame.isConnected) $('boards').replaceChildren(frame);
     chat.querySelector('figure')?.remove();
-    if (components && !story.hidden) renderNews();
+    if (components && view === 'news') renderPageSlot(newsSlot, chosen('News', 'web'));
+    if (view === 'terminal') renderDesk();
+    if (view === 'markets')
+      renderPageSlot(marketsSlot, components ? chosen('Markets', 'web') : 'Markets');
     scaleWeb();
   } else {
     center.replaceChildren();
@@ -383,7 +508,7 @@ function preview() {
           if (event.composedPath().some(node => node instanceof HTMLAnchorElement)) return;
           previewSlot = component.dataset.slot;
           if (components) role = previewSlot;
-          switchCenter(false);
+          showView('aime');
           renderSelectedComponent();
         };
         component.onkeydown = event => {
@@ -429,7 +554,7 @@ function preview() {
           if (event.target.closest('a')) return;
           event.stopPropagation();
           role = id;
-          if (native && full) switchCenter(false);
+          if (native && full) showView('aime');
           collapse(false);
           tab('editor');
           controls();
@@ -458,12 +583,12 @@ function bindSlot(block) {
   block.onclick = event => {
     event.preventDefault();
     role = block.dataset.slot;
-    if (role !== 'News') switchCenter(false);
+    if (!library.pageSlots[role]) showView('aime');
     collapse(false);
     tab('editor');
     controls();
     markSelection();
-    revealChoice(current()[device][role]);
+    revealChoice(chosen(role));
   };
   block.onkeydown = event => {
     if (['Enter', ' '].includes(event.key)) {
@@ -473,16 +598,17 @@ function bindSlot(block) {
   };
 }
 function replaceComponent(name, side = device) {
-  if (hiddenChoices.has(name) || viewer || current().locked || current()[side][role] === name) return;
+  if (hiddenChoices.has(name) || viewer || current().locked || chosen(role, side) === name) return;
   remember();
-  current()[side][role] = name;
+  if (role !== 'News' && name === library.pageSlots[role]) delete current()[side][role];
+  else current()[side][role] = name;
   controls();
   changed();
   if (side === device) markSelection(true);
 }
 function componentControls() {
-  const name = current()[device][role];
-  $('selected').textContent = name === 'News' ? 'Contradiction Point' : library.label(name);
+  const name = chosen(role);
+  $('selected').textContent = choiceLabel(name);
   if (!$('roles').childElementCount)
     thumbnails($('roles'), replaceComponent, $('boards').dataset.aimeTheme || 'light');
   for (const button of $('roles').querySelectorAll('[data-choice]')) {
@@ -494,7 +620,7 @@ function componentControls() {
   }
   syncState();
   historyState();
-  $('reset').disabled = current().locked || name === role;
+  $('reset').disabled = current().locked || name === (library.pageSlots[role] || role);
   $('rename').disabled = !!current().locked;
 }
 // Outline the component that owns the selected role, and the matching text inside it.
@@ -505,7 +631,8 @@ function markSelection(scroll = false) {
 }
 function markArticle(article, scroll) {
   if (components) {
-    newsSlot.classList.toggle('type-selected', role === 'News');
+    for (const slot of [newsSlot, marketsSlot, ...Object.values(desk.sections)])
+      slot.classList.toggle('type-selected', role === slot.dataset.slot);
     for (const block of article.querySelectorAll('[data-slot]')) {
       const selected = block.dataset.slot === role;
       block.classList.toggle('type-selected', selected);
@@ -613,7 +740,7 @@ function controls() {
       b.append(info);
       b.onclick = () => {
         role = id;
-        if (device === 'web' && role.includes('.')) switchCenter(false);
+        if (device === 'web' && role.includes('.')) showView('aime');
         controls();
         markSelection(true);
       };
@@ -967,7 +1094,7 @@ $('rename').onclick = async () => {
   }
 };
 $('compare').onclick = () => {
-  if (components && role === 'News') {
+  if (components && library.pageSlots[role]) {
     role = firstRole;
     controls();
   }
@@ -984,7 +1111,7 @@ function deviceName(d) {
   return d === 'app' ? 'App' : 'Web';
 }
 function syncState() {
-  const component = components ? role !== 'News' : role.includes('.');
+  const component = components ? !library.pageSlots[role] : role.includes('.');
   $('deviceSync').hidden = !component;
   if (!component) return;
   const other = otherDevice();
@@ -1016,7 +1143,7 @@ $('syncDevice').onclick = () => {
   );
 };
 $('reset').onclick = () => {
-  if (components) return replaceComponent(role);
+  if (components) return replaceComponent(library.pageSlots[role] || role);
   const original = defaults()[device][role];
   if (Object.keys(fields).every((k) => current()[device][role][k] === original[k]))
     return;
@@ -1139,7 +1266,7 @@ $('exportAll').onclick = () => {
 for (const d of ['app', 'web'])
   $(d).onclick = () => {
     device = d;
-    if (!components || role === 'News') role = firstRole;
+    if (!components || library.pageSlots[role]) role = firstRole;
     if (!viewer) {
       controls();
       if (components) revealChoice(current()[device][role]);
