@@ -1,3 +1,4 @@
+import { renderGallery } from './component-gallery.js';
 import { fragments } from '../data/aime-openui-native.js';
 
 // Use the supplied renderer's exact component CSS, isolated from the Lab's own styles.
@@ -37,7 +38,38 @@ const roleSelectors = [
   ],
 ];
 
-function assignRoles(root) {
+// Text whose native size differs from the rest of its general role.
+const componentSelectors = {
+  MetricGrid: [
+    [
+      'uiValue',
+      '[data-lead] > .answer-metric-cell:first-child .answer-metric-value > strong, [data-lead] > .answer-metric-cell:first-child .ui-metric-unit[data-attached]',
+    ],
+    [
+      'uiValueSmall',
+      '.answer-metric-value > strong, .ui-metric-unit[data-attached]',
+    ],
+  ],
+  KeyValueList: [['uiMeta', 'dd small']],
+  CheckList: [['uiNote', '.answer-check-counts > span']],
+  RecordCards: [
+    ['uiLabelSmall', 'dt'],
+    ['uiValue', 'dl > div:first-child dd, dl > div:first-child dd *'],
+    ['uiValueSmall', 'dd, dd *'],
+  ],
+  OptionCompare: [
+    ['uiNote', '.task-option > p'],
+    ['uiCount', 'small'],
+  ],
+  Steps: [['uiTag', '.task-steps-ring *']],
+  Flow: [
+    ['uiMeta', '.task-flow-node > small'],
+    ['uiList', '.task-flow-fallback *'],
+  ],
+  MediaGallery: [['uiLabel', 'strong']],
+};
+
+function assignRoles(root, name) {
   for (const node of root.querySelectorAll('*')) {
     if (node.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
     if (
@@ -47,6 +79,9 @@ function assignRoles(root) {
     )
       continue;
     const role =
+      componentSelectors[name]?.find(([, selector]) =>
+        node.matches(selector)
+      )?.[0] ||
       roleSelectors.find(([, selector]) => node.closest(selector))?.[0] ||
       'uiBody';
     node.dataset.role = role;
@@ -59,9 +94,13 @@ export function openUiExamples(parent, names) {
     section.className = 'openui-block';
     section.dataset.component = name;
     const shadow = section.attachShadow({ mode: 'open' });
+    if (!fragments[name] && renderGallery(section, shadow, name)) {
+      parent.append(section);
+      continue;
+    }
     shadow.adoptedStyleSheets = [sheet, labSheet];
     shadow.innerHTML = fragments[name].join('');
-    assignRoles(shadow);
+    assignRoles(shadow, name);
     for (const img of shadow.querySelectorAll('img')) {
       const frame = img.closest('.image-frame');
       if (!frame) continue;

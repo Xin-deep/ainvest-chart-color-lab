@@ -2,15 +2,15 @@ import { newsFrame } from './scenes/news-frame.js';
 import { webConversation } from './scenes/type-web.js';
 import { icon } from './lib/lab-icons.js';
 import {
-  defaults,
+  defaults as typeDefaults,
   appRoles,
   appRoleGroups,
   webRoles,
   webRoleGroups,
-  upgradePlan,
+  upgradePlan as upgradeTypography,
   fields,
-  validType,
-  validSharedType,
+  validType as validTypography,
+  validSharedType as validSharedTypography,
 } from './lib/typography.js';
 import {
   identify,
@@ -27,14 +27,25 @@ import {
   discoverSyncBase,
   readOwner,
   saveOwner,
-  readBackupRevision,
-  saveBackupRevision,
 } from './lib/live-sync.js';
 
-const VERSION = '0.29.1';
+import * as library from './lib/component.js';
+import { openUiExamples } from './scenes/type-openui.js';
+import { thumbnails, revealChoice } from './scenes/component-editor.js';
+
+const components = document.body.classList.contains('component-lab');
+const kind = components ? 'component' : 'typography';
+const subject = components ? '组件' : '字号';
+const defaults = components ? library.defaults : typeDefaults;
+const validType = components ? library.validComponent : validTypography;
+const validSharedType = components ? library.validSharedComponent : validSharedTypography;
+const upgradePlan = components ? (plan) => plan : upgradeTypography;
+const firstRole = components ? library.slots[0] : 'body';
+
+const VERSION = '0.29.2';
 
 const $ = (id) => document.getElementById(id);
-const key = 'ainvest:typography:v1';
+const key = 'ainvest:' + kind + ':v1';
 const params = new URLSearchParams(location.search);
 const edit = params.get('edit');
 const live = params.get('live');
@@ -42,6 +53,24 @@ const snapshotHash = location.hash.startsWith('#snapshot=')
   ? location.hash.slice(10)
   : null;
 const viewer = live !== null || snapshotHash !== null;
+const visibilityKey = 'ainvest:component:hiddenChoices:v1';
+function readHiddenChoices() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(visibilityKey) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+let hiddenChoices = new Set();
+if (components && !viewer) {
+  hiddenChoices = readHiddenChoices();
+  window.addEventListener('storage', event => {
+    if (event.key !== visibilityKey && event.key !== null) return;
+    hiddenChoices = readHiddenChoices();
+    componentControls();
+    preview();
+  });
+}
 const mobile = matchMedia(
   '(max-width:760px),(pointer:coarse) and (max-height:500px)'
 );
@@ -59,14 +88,14 @@ for (const [id, name] of Object.entries({
   dropIcon: 'upload',
 }))
   $(id).insertAdjacentHTML('afterbegin', icon(name));
-if (viewer) $('title').textContent = '查看字号';
+if (viewer) $('title').textContent = `查看${subject}`;
 function collapse(value) {
   document.querySelector('main').classList.toggle('panel-collapsed', value);
   $('open').hidden = !value;
 }
 $('collapse').onclick = () => collapse(true);
 $('open').onclick = () => collapse(false);
-const tabs = { editor: 'editTab', imports: 'importTab', backups: 'backupTab' };
+const tabs = { editor: 'editTab', imports: 'importTab' };
 function tab(shown) {
   for (const [panel, button] of Object.entries(tabs)) {
     $(panel).hidden = panel !== shown;
@@ -145,7 +174,7 @@ let plans = saved?.plans?.map(identify) || [identify(defaults())],
   active = saved?.active || 0,
   session = saved?.session;
 let device = 'web',
-  role = 'body',
+  role = firstRole,
   comparison = null,
   client,
   base,
@@ -154,22 +183,17 @@ let device = 'web',
   pending = false;
 let generation = 0,
   retryTimer,
-  backupTimer,
-  backupBusy = false,
-  backupPending = false,
-  backupState = session ? 'ok' : '',
-  backupJSON = '',
   connecting = false,
   connected = false,
   paused = false;
-const owners = typographyStorage(localStorage);
+const owners = typographyStorage(localStorage, kind);
 let writeTask = Promise.resolve();
 const current = () => plans[active];
 const sharedSnapshot = () => {
   const visible = plans.filter((plan) => !plan.hidden);
   const selected = visible.indexOf(current());
   return {
-    kind: 'typography',
+    kind,
     name: current().name,
     plans: structuredClone(visible),
     active: Math.max(0, selected),
@@ -229,6 +253,72 @@ function historyState() {
 
 const frame = newsFrame();
 const chat = frame.querySelector('.nf-chat');
+const story = frame.querySelector('.nf-story');
+const center = document.createElement('div');
+center.className = 'nf-story nf-component-preview';
+story.before(center);
+story.hidden = true;
+const showNews = frame.querySelector('.nf-show-news');
+const showAime = frame.querySelector('.nf-show-aime');
+let previewSlot = library.slots[0];
+function renderSelectedComponent() {
+  if (!frame.isConnected) return;
+  if (components && role !== 'News') previewSlot = role;
+  if (!components && role.includes('.')) previewSlot = role.split('.')[0];
+  const source = [...chat.querySelectorAll('.openui-block')].find(
+    block => block.dataset.slot === previewSlot
+  );
+  if (!source) return center.replaceChildren();
+  const name = source.dataset.component;
+  let block = center.firstElementChild;
+  if (block?.dataset.component !== name) {
+    center.replaceChildren();
+    openUiExamples(center, [name]);
+    block = center.firstElementChild;
+    center.scrollTop = 0;
+  }
+  block.dataset.appearance = source.dataset.appearance;
+  if (!components) {
+    const styles = source.shadowRoot.querySelectorAll('[data-role]');
+    block.shadowRoot.querySelectorAll('[data-role]').forEach((node, index) => {
+      node.style.cssText = styles[index].style.cssText;
+    });
+  }
+}
+function switchCenter(news) {
+  if (center.hidden === news) return;
+  center.hidden = news;
+  story.hidden = !news;
+  showNews.setAttribute('aria-pressed', news);
+  showAime.setAttribute('aria-pressed', !news);
+  if (!news && role === 'News') {
+    role = firstRole;
+    controls();
+  }
+  preview();
+}
+showNews.onclick = () => switchCenter(story.hidden);
+showAime.onclick = () => switchCenter(false);
+const originalNews = frame.querySelector('.nf-point');
+const newsSlot = document.createElement('div');
+if (components) {
+  originalNews.replaceWith(newsSlot);
+  newsSlot.dataset.slot = 'News';
+  newsSlot.className = 'component-news';
+}
+function renderNews() {
+  const name = current().web.News;
+  newsSlot.replaceChildren();
+  newsSlot.hidden = hiddenChoices.has(name);
+  if (newsSlot.hidden) return;
+  newsSlot.dataset.component = name === 'News' ? 'Contradiction Point' : library.label(name);
+  if (name === 'News') newsSlot.append(originalNews);
+  else {
+    openUiExamples(newsSlot, [name]);
+    newsSlot.firstElementChild.dataset.appearance = $('boards').dataset.aimeTheme || 'light';
+  }
+  if (!viewer) bindSlot(newsSlot);
+}
 let fit = true;
 const minWebWidth = 1440;
 function scaleWeb() {
@@ -265,8 +355,12 @@ function preview() {
   if (full) {
     if (!frame.isConnected) $('boards').replaceChildren(frame);
     chat.querySelector('figure')?.remove();
+    if (components && !story.hidden) renderNews();
     scaleWeb();
-  } else $('boards').replaceChildren();
+  } else {
+    center.replaceChildren();
+    $('boards').replaceChildren();
+  }
   const target = full ? chat : $('boards');
   for (const d of ['app', 'web']) {
     $(d).setAttribute('aria-pressed', side === d);
@@ -279,10 +373,27 @@ function preview() {
     caption.textContent = plan.name + ' · ' + (side === 'app' ? 'App' : 'Web');
     const article = document.createElement('article');
     if (editable) article.className = 'editable';
-    webConversation(article, side);
+    webConversation(article, side, components ? plan[side] : null, hiddenChoices);
     const nativeComponents = [...article.querySelectorAll('.openui-block')];
     const nativeText = nativeComponents.flatMap((component) => {
       component.dataset.appearance = $('boards').dataset.aimeTheme || 'light';
+      if (viewer && full) {
+        component.tabIndex = 0;
+        component.onclick = event => {
+          if (event.composedPath().some(node => node instanceof HTMLAnchorElement)) return;
+          previewSlot = component.dataset.slot;
+          if (components) role = previewSlot;
+          switchCenter(false);
+          renderSelectedComponent();
+        };
+        component.onkeydown = event => {
+          if (event.key === 'Enter') component.click();
+        };
+      }
+      if (components) {
+        if (editable) bindSlot(component);
+        return [];
+      }
       const text = [...component.shadowRoot.querySelectorAll('[data-role]')];
       if (editable && text.length) {
         component.onclick = (event) => {
@@ -297,7 +408,8 @@ function preview() {
       }
       return text;
     });
-    const base = defaults()[side];
+    const base = typeDefaults()[side];
+    const styles = components ? base : plan[side];
     for (const p of [
       ...article.querySelectorAll('[data-role]'),
       ...nativeText,
@@ -306,17 +418,18 @@ function preview() {
       const id = native
         ? p.getRootNode().host.dataset.component + '.' + p.dataset.role
         : p.dataset.role;
-      if (!plan[side][id]) continue;
-      for (const [k, n] of Object.entries(plan[side][id])) {
+      if (!styles[id]) continue;
+      for (const [k, n] of Object.entries(styles[id])) {
         if (native && n === base[id][k]) continue;
         p.style[k] = k === 'fontWeight' ? n : n + 'px';
       }
-      if (editable) {
+      if (editable && !components) {
         p.tabIndex = 0;
         p.onclick = (event) => {
           if (event.target.closest('a')) return;
           event.stopPropagation();
           role = id;
+          if (native && full) switchCenter(false);
           collapse(false);
           tab('editor');
           controls();
@@ -330,17 +443,76 @@ function preview() {
     }
     if (comparison && !mobile.matches) figure.append(caption);
     figure.append(article);
-    target.append(figure);
+    if (full) chat.insertBefore(figure, chat.querySelector('.nf-composer'));
+    else target.append(figure);
     figure.scrollTop = offsets[full ? 0 : target.children.length - 1] || 0;
   }
   if (comparison && !mobile.matches) board(comparison, false);
   board(current(), !viewer && !mobile.matches);
   markSelection();
 }
+function bindSlot(block) {
+  block.tabIndex = 0;
+  block.setAttribute('role', 'button');
+  block.setAttribute('aria-label', '替换 ' + block.dataset.component);
+  block.onclick = event => {
+    event.preventDefault();
+    role = block.dataset.slot;
+    if (role !== 'News') switchCenter(false);
+    collapse(false);
+    tab('editor');
+    controls();
+    markSelection();
+    revealChoice(current()[device][role]);
+  };
+  block.onkeydown = event => {
+    if (['Enter', ' '].includes(event.key)) {
+      event.preventDefault();
+      block.click();
+    }
+  };
+}
+function replaceComponent(name, side = device) {
+  if (hiddenChoices.has(name) || viewer || current().locked || current()[side][role] === name) return;
+  remember();
+  current()[side][role] = name;
+  controls();
+  changed();
+  if (side === device) markSelection(true);
+}
+function componentControls() {
+  const name = current()[device][role];
+  $('selected').textContent = name === 'News' ? 'Contradiction Point' : library.label(name);
+  if (!$('roles').childElementCount)
+    thumbnails($('roles'), replaceComponent, $('boards').dataset.aimeTheme || 'light');
+  for (const button of $('roles').querySelectorAll('[data-choice]')) {
+    const hidden = hiddenChoices.has(button.dataset.choice);
+    button.classList.toggle('choice-hidden', hidden);
+    button.setAttribute('aria-disabled', String(hidden || !!current().locked));
+    button.disabled = !!current().locked;
+    button.setAttribute('aria-pressed', button.dataset.choice === name);
+  }
+  syncState();
+  historyState();
+  $('reset').disabled = current().locked || name === role;
+  $('rename').disabled = !!current().locked;
+}
 // Outline the component that owns the selected role, and the matching text inside it.
 function markSelection(scroll = false) {
-  const article = $('boards').querySelector('article.editable');
-  if (!article) return;
+  renderSelectedComponent();
+  for (const article of $('boards').querySelectorAll('article.editable'))
+    markArticle(article, scroll);
+}
+function markArticle(article, scroll) {
+  if (components) {
+    newsSlot.classList.toggle('type-selected', role === 'News');
+    for (const block of article.querySelectorAll('[data-slot]')) {
+      const selected = block.dataset.slot === role;
+      block.classList.toggle('type-selected', selected);
+      if (scroll && selected) block.scrollIntoView({block:'nearest'});
+    }
+    return;
+  }
   const [component, part] = role.includes('.')
     ? role.split('.')
     : [null, role];
@@ -384,7 +556,7 @@ function controls() {
       active = i;
       controls();
       if (viewer) {
-        localStorage.setItem('typography-viewer:' + live, current().id);
+        localStorage.setItem(kind + '-viewer:' + live, current().id);
         preview();
       } else changed();
     };
@@ -408,6 +580,7 @@ function controls() {
     $('plan').append(item);
   });
   if (viewer) return;
+  if (components) return componentControls();
   const roles = device === 'web' ? webRoles : appRoles;
   $('selected').textContent = role.includes('.')
     ? role.split('.')[0] + ' / ' + roles[role]
@@ -440,6 +613,7 @@ function controls() {
       b.append(info);
       b.onclick = () => {
         role = id;
+        if (device === 'web' && role.includes('.')) switchCenter(false);
         controls();
         markSelection(true);
       };
@@ -560,9 +734,30 @@ function undoDelete({ plan, index, history, placeholder, shown }) {
   toast('已恢复方案');
 }
 let planMenu;
-function openPlanMenu(index, x, y) {
+if (components && !viewer) {
+  $('roles').addEventListener('contextmenu', event => {
+    const button = event.target.closest('[data-choice]');
+    if (!button) return;
+    event.preventDefault();
+    const name = button.dataset.choice;
+    const hidden = hiddenChoices.has(name);
+    openMenu(event.clientX, event.clientY, action => {
+      action(hidden ? '取消隐藏' : '隐藏', () => {
+        if (hidden) hiddenChoices.delete(name);
+        else hiddenChoices.add(name);
+        try {
+          localStorage.setItem(visibilityKey, JSON.stringify([...hiddenChoices]));
+        } catch {
+          toast('浏览器无法保存隐藏设置，仅本次生效');
+        }
+        componentControls();
+        preview();
+      });
+    });
+  });
+}
+function openMenu(x, y, populate) {
   planMenu?.remove();
-  const plan = plans[index];
   const menu = document.createElement('div');
   planMenu = menu;
   menu.className = 'palette-menu';
@@ -575,39 +770,48 @@ function openPlanMenu(index, x, y) {
     button.onclick = async () => {
       menu.remove();
       await run();
-      controls();
-      changed();
     };
     menu.append(button);
   };
-  action(plan.locked ? '解锁' : '锁定', () => {
-    plan.locked = !plan.locked;
-  });
-  action(plan.hidden ? '在分享页显示' : '在分享页隐藏', () => {
-    if (!plan.hidden && plans.filter((p) => !p.hidden).length === 1) {
-      status('至少保留一个方案给查看者');
-      return;
-    }
-    plan.hidden = !plan.hidden;
-  });
-  action(
-    '重命名',
-    async () => {
-      const name = await chooseName(plan.name);
-      if (name) plan.name = name;
-    },
-    !!plan.locked
-  );
-  action(
-    '删除',
-    () => deletePlan(index),
-    !!plan.locked
-  );
+  populate(action);
   document.body.append(menu);
   menu.style.left =
     Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px';
   menu.style.top =
     Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
+}
+function openPlanMenu(index, x, y) {
+  const plan = plans[index];
+  openMenu(x, y, add => {
+    const action = (label, run, disabled) => add(label, async () => {
+      await run();
+      controls();
+      changed();
+    }, disabled);
+    action(plan.locked ? '解锁' : '锁定', () => {
+      plan.locked = !plan.locked;
+    });
+    action(plan.hidden ? '在分享页显示' : '在分享页隐藏', () => {
+      if (!plan.hidden && plans.filter((p) => !p.hidden).length === 1) {
+        status('至少保留一个方案给查看者');
+        return;
+      }
+      plan.hidden = !plan.hidden;
+    });
+    action(
+      '重命名',
+      async () => {
+        const name = await chooseName(plan.name);
+        if (name) plan.name = name;
+      },
+      !!plan.locked
+    );
+    action(
+      '删除',
+      () => deletePlan(index),
+      !!plan.locked
+    );
+  });
 }
 document.addEventListener('pointerdown', (event) => {
   if (planMenu && !planMenu.contains(event.target)) planMenu.remove();
@@ -669,80 +873,15 @@ function recovery(message) {
 async function detachSession() {
   clearTimeout(timer);
   clearTimeout(retryTimer);
-  clearTimeout(backupTimer);
   generation++;
   pending = false;
-  backupPending = false;
   await writeTask.catch(() => {});
-  while (backupBusy) await new Promise((resolve) => setTimeout(resolve, 20));
   session = null;
-  backupState = backupJSON = '';
   dot('');
 }
-const backupNote = () =>
-  ({
-    ok: '已备份到云端。清空本地或换电脑后，打开编辑链接就能找回，所以编辑链接不要外传。',
-    retrying: '备份暂时失败，正在重试。',
-    conflict: '另一个页面更新了备份，这里已暂停备份，刷新后会合并。',
-    rejected: '最近的修改还没有备份到云端，目前只存在这个浏览器里。',
-    off: '云端备份还没开启，字号方案目前只存在这个浏览器里。',
-  })[backupState] || '云端备份暂不可用，字号方案目前只存在这个浏览器里。';
-const canBackup = () => ['ok', 'retrying', 'rejected'].includes(backupState);
 // Sending the same data again cannot help here; the next edit tries once more.
 const rejectedNote =
   '同步服务不接受当前方案格式，修改已保存在本机。需要先更新同步服务（Worker）。';
-function queueBackup() {
-  if (!session || paused || !canBackup()) return;
-  backupPending = true;
-  clearTimeout(backupTimer);
-  backupTimer = setTimeout(flushBackup, 1000);
-}
-async function flushBackup() {
-  backupTimer = null;
-  if (!session || paused || backupBusy || !backupPending || !canBackup())
-    return;
-  const owner = session,
-    epoch = generation,
-    json = JSON.stringify({ plans, active, editToken: owner.token });
-  backupPending = false;
-  if (json === backupJSON) {
-    backupState = 'ok';
-    return;
-  }
-  backupBusy = true;
-  try {
-    const result = await client.saveBackup(
-      owner.id,
-      owner.token,
-      owner.backup || 0,
-      JSON.parse(json)
-    );
-    if (epoch !== generation) return;
-    owner.backup = result.revision;
-    backupJSON = json;
-    backupState = 'ok';
-    saveBackupRevision(owners, base, owner.id, result.revision);
-    store();
-    status('已同步 · 已自动备份', true);
-  } catch (error) {
-    if (epoch !== generation || document.querySelector('main').inert) return;
-    // Backups pause on their own; the fixed link keeps syncing.
-    if (error.status === 409) {
-      backupState = 'conflict';
-      toast('另一个页面更新了备份，这里已暂停备份；刷新后会合并');
-    } else if (error.status === 503) backupState = 'off';
-    else if (error.status === 400) backupState = 'rejected';
-    else {
-      backupState = 'retrying';
-      backupPending = true;
-      backupTimer = setTimeout(flushBackup, 5000);
-    }
-    status(backupState === 'rejected' ? rejectedNote : backupNote());
-  } finally {
-    backupBusy = false;
-    if (backupPending && !paused && !backupTimer) queueBackup();
-  }
-}
 async function sync() {
   if (paused) throw Error('同步已暂停，请重新载入或复制方案');
   if (busy) {
@@ -773,14 +912,12 @@ async function sync() {
       if (epoch === generation) {
         dot('connected');
         status('已同步 · 查看页面自动更新', true);
-        queueBackup();
       }
     } catch (error) {
       if (epoch !== generation) return;
       pending = true;
       if ([403, 409].includes(error.status)) recovery('同步冲突，已暂停同步');
       else if (error.status === 400) {
-        backupState = 'rejected';
         dot('disconnected');
         status(rejectedNote);
         error.message = rejectedNote;
@@ -830,6 +967,10 @@ $('rename').onclick = async () => {
   }
 };
 $('compare').onclick = () => {
+  if (components && role === 'News') {
+    role = firstRole;
+    controls();
+  }
   comparison = comparison ? null : structuredClone(current());
   $('compare').textContent = comparison ? '结束对比' : '对比方案';
   preview();
@@ -843,11 +984,11 @@ function deviceName(d) {
   return d === 'app' ? 'App' : 'Web';
 }
 function syncState() {
-  const component = role.includes('.');
+  const component = components ? role !== 'News' : role.includes('.');
   $('deviceSync').hidden = !component;
   if (!component) return;
   const other = otherDevice();
-  const same = Object.keys(fields).every(
+  const same = components ? current()[device][role] === current()[other][role] : Object.keys(fields).every(
     (k) => current()[device][role][k] === current()[other][role][k]
   );
   $('syncDevice').textContent = '同步到 ' + deviceName(other);
@@ -858,6 +999,7 @@ function syncState() {
 }
 $('syncDevice').onclick = () => {
   const other = otherDevice();
+  if (components) return replaceComponent(current()[device][role], other);
   remember();
   current()[other][role] = { ...current()[device][role] };
   syncState();
@@ -874,6 +1016,7 @@ $('syncDevice').onclick = () => {
   );
 };
 $('reset').onclick = () => {
+  if (components) return replaceComponent(role);
   const original = defaults()[device][role];
   if (Object.keys(fields).every((k) => current()[device][role][k] === original[k]))
     return;
@@ -888,7 +1031,7 @@ $('resetAll').onclick = () => {
   Object.assign(current(), { app, web });
   controls();
   changed();
-  toast('已恢复全部原始字号，可撤销此操作');
+  toast(`已恢复全部原始${subject}，可撤销此操作`);
 };
 $('undo').onclick = () => travel(undoStack, redoStack);
 $('redo').onclick = () => travel(redoStack, undoStack);
@@ -918,13 +1061,13 @@ function showImport(error = '') {
   $('importSummary').textContent =
     '已识别 ' +
     imported.length +
-    ' 个字号方案：' +
+    ` 个${subject}方案：` +
     imported.map((plan) => plan.name).join('、');
 }
 function parseImport() {
   imported = null;
   try {
-    imported = parseTypeImport($('importText').value);
+    imported = parseTypeImport($('importText').value, kind);
     showImport();
   } catch (error) {
     showImport(error.message);
@@ -986,24 +1129,27 @@ function download(value, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 $('exportPlan').onclick = () => {
-  download(current(), 'typography-lab-plan.json');
+  download(current(), kind + '-lab-plan.json');
   toast('已导出当前方案');
 };
 $('exportAll').onclick = () => {
-  download(exportSession(plans, active, VERSION), 'typography-lab-experiment.json');
+  download(exportSession(plans, active, VERSION), kind + '-lab-experiment.json');
   toast('已导出全部方案');
 };
 for (const d of ['app', 'web'])
   $(d).onclick = () => {
     device = d;
-    role = 'body';
-    if (!viewer) controls();
+    if (!components || role === 'News') role = firstRole;
+    if (!viewer) {
+      controls();
+      if (components) revealChoice(current()[device][role]);
+    }
     preview();
   };
 for (const t of ['light', 'dark'])
   $(t).onclick = () => {
     $('boards').dataset.aimeTheme = t;
-    for (const component of $('boards').querySelectorAll('.openui-block'))
+    for (const component of document.querySelectorAll('#boards .openui-block, #roles .openui-block'))
       component.dataset.appearance = t;
     for (const id of ['light', 'dark']) {
       $(id).classList.toggle('active', id === t);
@@ -1027,9 +1173,7 @@ async function ensureLink() {
     token
   );
   saveOwner(owners, base, id, token);
-  session = { id, revision, token, backup: 0, dirty: true };
-  backupState = 'ok';
-  backupJSON = '';
+  session = { id, revision, token, dirty: true };
   connected = true;
   store();
   pending = true;
@@ -1108,9 +1252,10 @@ function showShareUrl(title, description, url) {
   if (session && !url.includes('#snapshot=')) {
     const editUrl = new URL(location.pathname, location.origin);
     editUrl.searchParams.set('edit', session.id);
+    editUrl.hash = 'token=' + session.token;
     shareNote(
       dialog,
-      '编辑链接可恢复全部方案（含隐藏方案）及编辑权限，请勿外传。'
+      '编辑链接可在其他设备上编辑已分享的方案，请勿外传。'
     );
     const editField = document.createElement('textarea');
     editField.className = 'code-area';
@@ -1145,7 +1290,7 @@ function showShareUrl(title, description, url) {
 function openShare() {
   const dialog = shareDialog(
     '分享预览',
-    '固定链接只读，未隐藏的字号方案都会自动同步。手机打开只看 App，可以切换字号方案；电脑打开还能切换 App 和 Web。查看者都不能编辑。'
+    `固定链接只读，未隐藏的${subject}方案都会自动同步。手机打开只看 App，可以切换${subject}方案；电脑打开还能切换 App 和 Web。查看者都不能编辑。`
   );
   shareButton(
     dialog,
@@ -1159,7 +1304,7 @@ function openShare() {
       dialog.close();
       showShareUrl(
         '固定只读链接',
-        '发给其他人，手机和电脑都能打开。当前浏览器调整字号后，查看页面会自动更新。',
+        `发给其他人，手机和电脑都能打开。当前浏览器调整${subject}后，查看页面会自动更新。`,
         url.href
       );
     },
@@ -1167,9 +1312,7 @@ function openShare() {
   );
   shareNote(
     dialog,
-    session
-      ? backupNote()
-      : '同一浏览器会复用上次创建的链接；首次使用才新建。创建后全部字号方案会自动备份到云端。'
+    '同一浏览器会复用固定链接。隐藏方案只保存在本机，可通过导出全部方案留存。'
   );
   shareButton(dialog, '分享静态快照', () => {
     const bytes = new TextEncoder().encode(JSON.stringify(current()));
@@ -1180,11 +1323,11 @@ function openShare() {
     dialog.close();
     showShareUrl(
       '静态快照链接',
-      '这是分享时的字号快照，后续修改请重新分享。',
+      `这是分享时的${subject}快照，后续修改请重新分享。`,
       url.href
     );
   });
-  shareNote(dialog, '静态快照只包含当前字号方案；后续修改仍需重新分享。');
+  shareNote(dialog, `静态快照只包含当前${subject}方案；后续修改仍需重新分享。`);
   if (session) {
     shareButton(dialog, '复制为新方案', async () => {
       await detachSession();
@@ -1210,62 +1353,10 @@ function openShare() {
     );
   }
 }
-const actions = {
-  async share() {
-    openShare();
-  },
-  async backup() {
-    await ensureLink();
-    while (backupBusy) await new Promise((resolve) => setTimeout(resolve, 20));
-    if (backupState === 'conflict') throw Error(backupNote());
-    clearTimeout(backupTimer);
-    backupState = 'ok';
-    backupJSON = '';
-    backupPending = true;
-    await flushBackup();
-    if (backupState !== 'ok') throw Error(backupNote());
-  },
-  async restore() {
-    if (!session) return status('本机还没有关联的备份');
-    const result = await client.readBackup(session.id, session.token);
-    if (!result.data) return status('暂无云端备份');
-    const list = result.data.plans;
-    if (!list?.length || !list.every(validType)) throw Error('备份格式不正确');
-    if (
-      !(await ask(
-        '恢复方案',
-        undefined,
-        '合并云端备份到本机字号方案，同名身份的方案使用云端版本？'
-      ))
-    )
-      return;
-    session.backup = result.revision;
-    backupState = 'ok';
-    saveBackupRevision(owners, base, session.id, result.revision);
-    const merged = new Map(plans.map((plan) => [plan.id, plan]));
-    for (const plan of list.map(identify)) merged.set(plan.id, plan);
-    plans = [...merged.values()];
-    active = 0;
-    controls();
-    changed();
-  },
+$('share').onclick = () => {
+  if (!client) return status('同步服务未就绪');
+  openShare();
 };
-for (const [id, action] of Object.entries(actions))
-  $(id).onclick = async () => {
-    if (!client) return status('同步服务未就绪');
-    const disable = (value) =>
-      Object.keys(actions).forEach((k) => ($(k).disabled = value));
-    disable(true);
-    status(id === 'share' ? '正在创建或读取固定链接…' : '正在处理…');
-    try {
-      await action();
-    } catch (e) {
-      status(e.message);
-      await ask('操作失败', undefined, e.message);
-    } finally {
-      disable(false);
-    }
-  };
 
 let received = false;
 // Opening an edit link and reopening this browser's own link follow the same steps.
@@ -1276,30 +1367,14 @@ async function connectOwner(id) {
   dot('pending');
   try {
     const record = await client.get(id);
-    if (!validSharedType(record.snapshot)) throw Error('此链接不是字号方案');
-    let backup = null,
-      backupError = null;
-    try {
-      backup = await client.readBackup(id);
-    } catch (error) {
-      backupError = error;
-    }
+    if (!validSharedType(record.snapshot)) throw Error(`此链接不是${subject}方案`);
     if (epoch !== generation) return;
-    const token =
-      (same && session.token) ||
-      readOwner(owners, base, id) ||
-      backup?.data?.editToken;
+    const token = (same && session.token) || readOwner(owners, base, id) ||
+      (edit === id && new URLSearchParams(location.hash.slice(1)).get('token'));
     if (!/^[a-f0-9]{64}$/.test(token || '')) {
       location.replace(location.pathname + '?live=' + id);
       return;
     }
-    const known = same
-      ? session.backup || 0
-      : readBackupRevision(owners, base, id);
-    const backupPlans = backup?.data?.plans?.every?.(validType)
-      ? backup.data.plans
-      : null;
-    const backupChanged = !!backupPlans && backup.revision !== known;
     const recordChanged =
       same &&
       record.revision !== session.revision &&
@@ -1307,16 +1382,16 @@ async function connectOwner(id) {
     const unsynced = same && session.dirty !== false;
     if (recordChanged && unsynced)
       return recovery('云端版本已变化，请重新载入或复制方案');
-    if (!same || recordChanged || backupChanged) {
+    if (!same || recordChanged) {
       const selected = same
         ? current().id
         : record.snapshot.plans?.[record.snapshot.active]?.id;
       // Plans already in this browser win only while they hold newer edits.
       plans = mergePlans(
         same || saved ? plans : [],
-        backupPlans,
+        null,
         record.snapshot.plans || [record.snapshot],
-        { cloudWins: !unsynced && (recordChanged || backupChanged) }
+        { cloudWins: !unsynced && (!same || recordChanged) }
       );
       active = Math.max(
         0,
@@ -1327,17 +1402,9 @@ async function connectOwner(id) {
       id,
       token,
       revision: record.revision,
-      backup: backup ? backup.revision : known,
       dirty: unsynced,
     };
-    backupState = !backupError
-      ? 'ok'
-      : backupError.status === 503
-        ? 'off'
-        : 'retrying';
-    backupJSON = backup?.data ? JSON.stringify(backup.data) : '';
     saveOwner(owners, base, id, token);
-    saveBackupRevision(owners, base, id, session.backup);
     pending =
       JSON.stringify(record.snapshot) !== JSON.stringify(sharedSnapshot());
     if (!pending) session.dirty = false;
@@ -1348,14 +1415,13 @@ async function connectOwner(id) {
     if (edit) window.history.replaceState(null, '', location.pathname);
     dot('connected');
     status(
-      !same && backupPlans ? '已恢复云端备份' : '已连接 · 自动同步',
+      '已连接 · 自动同步',
       true
     );
   } finally {
     connecting = false;
   }
   if (pending) await sync();
-  else queueBackup();
 }
 async function start() {
   if (snapshotHash !== null) {
@@ -1364,7 +1430,7 @@ async function start() {
         Uint8Array.from(atob(snapshotHash), (c) => c.charCodeAt(0))
       )
     );
-    if (!validType(snapshot)) throw Error('无效的字号快照');
+    if (!validType(snapshot)) throw Error(`无效的${subject}快照`);
     plans = [upgradePlan(snapshot)];
     active = 0;
     received = true;
@@ -1376,7 +1442,7 @@ async function start() {
   if (!viewer) {
     controls();
     preview();
-    status('自动保存到本机 · 点击样例文字调整样式', true);
+    status(components ? '自动保存到本机 · 选中组件后点击缩略图替换' : '自动保存到本机 · 点击样例文字调整样式', true);
   } else status('正在加载分享方案…');
   // Local typography work stays on the local Worker, never on production data.
   base = ['127.0.0.1', 'localhost'].includes(location.hostname)
@@ -1391,10 +1457,10 @@ async function start() {
     if (!LIVE_ID_PATTERN.test(live)) throw Error('分享地址无效');
     dot('pending');
     const display = (record) => {
-      if (!validSharedType(record.snapshot)) throw Error('此链接不是字号方案');
+      if (!validSharedType(record.snapshot)) throw Error(`此链接不是${subject}方案`);
       const previousId = received
         ? current()?.id
-        : localStorage.getItem('typography-viewer:' + live);
+        : localStorage.getItem(kind + '-viewer:' + live);
       plans = (record.snapshot.plans || [record.snapshot]).map(identify);
       const chosen = previousId
         ? plans.findIndex((plan) => plan.id === previousId)
@@ -1428,5 +1494,4 @@ window.addEventListener('online', () => {
     return;
   }
   sync().catch(() => {});
-  queueBackup();
 });

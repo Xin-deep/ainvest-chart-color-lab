@@ -116,7 +116,7 @@ export function createSyncServer({ root = resolve('dist'), dataDir = resolve('.d
       const path = resolve(root, '.' + decodeURIComponent(pathname));
       if (path !== root && !path.startsWith(root + sep)) { res.writeHead(403).end(); return; }
       const target = path === root || path.endsWith(sep) ? resolve(path, 'index.html') : path;
-      const types = { '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8' };
+      const types = { '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8' };
       res.setHeader('Content-Type', types[extname(target)] || 'application/octet-stream'); res.setHeader('Cache-Control', 'no-store');
       res.end(await readFile(target));
     } catch { res.writeHead(404).end('Not found'); }

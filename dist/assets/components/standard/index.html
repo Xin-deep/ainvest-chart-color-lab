@@ -1,0 +1,1368 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>const galleryConfig = {
+  key: new URLSearchParams(location.search).get('key'),
+  theme: new URLSearchParams(location.search).get('mode') === 'dark' ? 'ainvest-compact-dark' : 'ainvest-compact-light'
+};(()=>{const dark=String(galleryConfig.theme).endsWith('dark');const r=document.documentElement;r.style.background=dark?'#171717':'#fff';r.style.colorScheme=dark?'dark':'light';})();window.addEventListener('error', event => parent.postMessage({channel:'terminal-component-gallery',type:'error',key:galleryConfig.key,message:event.message||('资源加载失败：'+(event.target?.src||'unknown'))}, '*'),true);</script>
+<script src="chart-1.12.3.js"></script>
+<script src="timeline-0.5.5.js"></script>
+<style>html,
+body {
+  margin: 0;
+}
+
+body {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+#chart {
+  height: var(--standard-chart-height, 290px) !important;
+  min-width: 0;
+  min-height: 0;
+  margin: 12px 0;
+}
+</style><style>:root{--font-sans:"Ainvest Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif}:root,body{font-family:var(--font-sans)}</style>
+<style>html,body{margin:0;padding:0;overflow:hidden}body{--standard-chart-height:auto}#stage{width:100%}#chart{width:100%;margin:0}#timeline-host{margin:0}</style>
+<div id="stage"><div id="chart"></div><div id="timeline-host"></div></div><script>// Keep the reference host IDs so its CSS and component sizing remain effective.
+const dynamicMountHandles=new Map();
+    const standard = window.ThsDataVStandardChart;
+    class GalleryTimeline extends window.ThsDataVTimeline.Timeline {
+      constructor(element, options) {
+        const config = options.config ?? {};
+        const operation = config.operation ?? {};
+        super(element, {
+          ...options,
+          config: {
+            ...config,
+            operation: {
+              ...operation,
+              previousButton: { ...operation.previousButton, text: '上一期' },
+              nextButton: { ...operation.nextButton, text: '下一期' }
+            }
+          }
+        });
+      }
+    }
+    const dynamicBarNames = ['Apple', 'Microsoft', 'Nvidia', 'Tesla', 'Amazon', 'Meta', 'Google'];
+    const dynamicBarTimelineDates = [2021, 2022, 2023, 2024, 2025, 2026];
+    const dynamicLineCategories = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
+    const dynamicLineSeries = [
+      { name: '营收', data: [42, 48, 45, 58, 62, 70, 68, 75, 82, 88, 92, 98] },
+      { name: '利润', data: [28, 32, 36, 40, 44, 48, 52, 55, 60, 64, 70, 76] }
+    ];
+    const dynamicLineChangeSeries = [
+      { name: '累计涨跌幅', data: [-8.5, -12.4, -4.2, 3.6, 9.8, 15.2, 11.4, 2.8, -5.6, -9.2, 4.5, 14.8] }
+    ];
+    // 涨跌幅配色 variants (keys ending in -updown): mock yearly change rates with rises and falls.
+    const galleryUpDown = /-updown$/.test(galleryConfig.key);
+    const dynamicBarChangeByDate = {
+      2021: [34, 51, 125, 50, 2, 23, 65],
+      2022: [-27, -28, -50, -65, -50, -64, -39],
+      2023: [48, 57, 239, 102, 81, 194, 58],
+      2024: [30, 12, 171, 63, 44, 65, 36],
+      2025: [9, 15, 39, 11, 5, 13, 32],
+      2026: [-6, 8, 22, -14, 12, -3, 18]
+    };
+    // 每期 [估值, 涨跌幅, 规模]
+    const dynamicScatterChangeFrames = {
+      2021: [[62, 18, 48], [40, -6, 36], [52, 9, 32], [58, -12, 28], [28, 4, 24]],
+      2022: [[58, -22, 44], [42, -14, 38], [50, -8, 30], [61, 6, 30], [31, 15, 26]],
+      2023: [[70, 35, 56], [46, 8, 42], [57, 12, 36], [64, -9, 32], [30, -18, 26]],
+      2024: [[76, 22, 62], [50, 14, 46], [60, -4, 40], [68, 10, 36], [33, -7, 28]],
+      2025: [[79, -5, 66], [54, 19, 50], [65, 7, 44], [72, -11, 40], [35, 12, 30]]
+    };
+    const dynamicScatterNames = ['科技', '金融', '消费', '医药', '能源'];
+    const dynamicScatterDates = [2021, 2022, 2023, 2024, 2025];
+    // 每期 [估值, 成长, 规模]，id 跨期稳定以便气泡过渡
+    const dynamicScatterFrames = {
+      2021: [[62, 78, 48], [40, 55, 36], [52, 64, 32], [58, 42, 28], [28, 34, 24]],
+      2022: [[68, 82, 52], [44, 58, 40], [56, 68, 34], [62, 46, 30], [30, 36, 26]],
+      2023: [[72, 86, 58], [48, 62, 44], [58, 72, 38], [66, 48, 34], [32, 38, 28]],
+      2024: [[76, 90, 64], [52, 66, 48], [62, 74, 42], [70, 52, 38], [34, 40, 30]],
+      2025: [[80, 94, 70], [56, 70, 52], [66, 78, 46], [74, 56, 42], [36, 44, 34]]
+    };
+    const dynamicTreemapDates = [2021, 2022, 2023, 2024, 2025];
+    const dynamicTreemapFrames = {
+      2021: [35, 25, 22, 18],
+      2022: [38, 26, 20, 16],
+      2023: [42, 24, 18, 16],
+      2024: [40, 28, 18, 14],
+      2025: [45, 27, 16, 12]
+    };
+    const dynamicTreemapNames = ['客户一', '客户二', '客户三', '客户四'];
+    const THEME_MAP = {
+      ainvestPc: {
+        light: 'ainvest-pc-light',
+        dark: 'ainvest-pc-dark'
+      },
+      ainvestTerminal: {
+        light: 'ainvest-compact-light',
+        dark: 'ainvest-compact-dark'
+      }
+    };
+    const query = new URLSearchParams(window.location.search);
+    let currentThemeMode = query.get('theme') === 'dark' ? 'dark' : 'light';
+    let currentThemeFamily = query.get('family') === 'terminal' ? 'ainvestTerminal' : 'ainvestPc';
+    function appleSankeyNodeType(nodeName, depth) {
+      if (/profit/i.test(nodeName)) return 'profit';
+      return depth <= 1 ? 'income' : 'expenditure';
+    }
+    function appleSankeyOption(name, period, nodes, links) {
+      const num = text => {
+        const unit = { B: 1, M: 1e-3 }[text.slice(-1)] || 1;
+        return Number(text.slice(0, -1)) * unit;
+      };
+      return {
+        series: [{
+          type: 'dvSankey',
+          dvLayout: 'tree',
+          name,
+          // 与项目一致：标签金额用 number 文字，同比用 compare；主节点上方显示公司名与季度
+          formatterKeys: { param1: 'number', param2: 'unit', param3: 'compare' },
+          formatterArg: { name, text: period, preserveSourceSign: true },
+          // 节点类型同 vela：收入 income（主色）/ 利润 profit（涨色）/ 支出 expenditure（跌色）
+          data: nodes.map(([nodeName, depth, number, compare, root = false]) => ({
+            name: nodeName, depth, root, num: num(number), number, compare,
+            type: appleSankeyNodeType(nodeName, depth)
+          })),
+          links: links.map(([source, target, value]) => ({ source, target, value }))
+        }]
+      };
+    }
+    function deepClone(value) {
+      return value == null ? value : JSON.parse(JSON.stringify(value));
+    }
+    /** 通用演示序列（>5 点）；标签依赖 dataZoom 可见窗口 ≤5 */
+    function createSeries(seed) {
+      return [12, 13, -4, 9, 7, 6, 8, 11, 5, 14, 10, 4].map(
+        (value, index) => value + ((seed + index) % 3)
+      );
+    }
+    function createLongCategoryAxis(length) {
+      return Array.from({ length }, (_item, index) => `第${index + 1}期`);
+    }
+    function createLongSeries(seed, length) {
+      const base = [12, 13, -4, 9, 7, 6, 8, 11, 5, 14, 10, 4];
+      return Array.from({ length }, (_item, index) => {
+        const value = base[index % base.length];
+        const wave = ((seed + index) % 5) - 2;
+        return value + wave;
+      });
+    }
+    function withCartesianDataZoom(option) {
+      const next = deepClone(option);
+      next.xAxis = next.xAxis || { type: 'category' };
+      next.yAxis = next.yAxis || { type: 'value' };
+      next.dataZoom = [
+        { type: 'inside', xAxisIndex: 0 },
+        { type: 'slider', xAxisIndex: 0 }
+      ];
+      return next;
+    }
+    function normalizeCartesianPreviewOption(option) {
+      return deepClone(option);
+    }
+    function getDynamicBarValuesByDate(date) {
+      const valuesByDate = {
+        2021: [620, 710, 540, 430, 500, 460, 390],
+        2022: [680, 760, 610, 520, 560, 530, 450],
+        2023: [740, 820, 700, 610, 640, 590, 520],
+        2024: [810, 890, 790, 700, 720, 660, 580],
+        2025: [900, 980, 860, 760, 810, 730, 640],
+        2026: [960, 1030, 920, 820, 870, 790, 700]
+      };
+      return valuesByDate[date] || valuesByDate[2026];
+    }
+    function getDynamicBarDualFrameByDate(date) {
+      const marketByDate = {
+        2021: [620, 710, 540, 430, 500, 460, 390],
+        2022: [680, 760, 610, 520, 560, 530, 450],
+        2023: [740, 820, 700, 610, 640, 590, 520],
+        2024: [810, 890, 790, 700, 720, 660, 580],
+        2025: [900, 980, 860, 760, 810, 730, 640],
+        2026: [960, 1030, 920, 820, 870, 790, 700]
+      };
+      const revenueByDate = {
+        2021: [310, 360, 280, 220, 260, 240, 200],
+        2022: [340, 390, 310, 260, 290, 270, 230],
+        2023: [380, 430, 360, 300, 330, 300, 270],
+        2024: [420, 470, 410, 350, 380, 340, 300],
+        2025: [470, 520, 450, 390, 430, 380, 340],
+        2026: [510, 560, 490, 430, 470, 420, 370]
+      };
+      const market = marketByDate[date] || marketByDate[2026];
+      const revenue = revenueByDate[date] || revenueByDate[2026];
+      // 两侧共用同一排序，避免各自 realtimeSort 把同一公司排到不同行
+      const order = dynamicBarNames
+        .map((name, index) => ({ name, market: market[index], revenue: revenue[index] }))
+        .sort((a, b) => b.market - a.market);
+      return {
+        names: order.map(item => item.name),
+        market: order.map(item => item.market),
+        revenue: order.map(item => item.revenue)
+      };
+    }
+    function renderDynamicBarTimeline(chart, id) {
+      const chartDom = document.getElementById('chart');
+      const timelineDom = document.getElementById('timeline-host');
+      if (!chartDom || !timelineDom) {
+        return;
+      }
+      const handle = standard.helper.mountDynamicBar({
+          TimelineCtor: GalleryTimeline,
+        chart,
+        chartEl: chartDom,
+        timelineEl: timelineDom,
+        dates: dynamicBarTimelineDates,
+        categories: dynamicBarNames,
+        getSeriesDataByDate: galleryUpDown ? date => dynamicBarChangeByDate[date] || dynamicBarChangeByDate[2026] : getDynamicBarValuesByDate,
+        themeMode: currentThemeMode,
+        ...(galleryUpDown ? { useUpDownColors: true } : {})
+      });
+      dynamicMountHandles.set(id, handle);
+    }
+    function renderDynamicBarDualTimeline(chart, id) {
+      const chartDom = document.getElementById('chart');
+      const timelineDom = document.getElementById('timeline-host');
+      if (!chartDom || !timelineDom) {
+        return;
+      }
+      const handle = standard.helper.mountDynamicBarDual({
+          TimelineCtor: GalleryTimeline,
+        chart,
+        chartEl: chartDom,
+        timelineEl: timelineDom,
+        dates: dynamicBarTimelineDates,
+        getFrameByDate: getDynamicBarDualFrameByDate,
+        themeMode: currentThemeMode
+      });
+      dynamicMountHandles.set(id, handle);
+    }
+    function renderDynamicLineTimeline(chart, id) {
+      const chartDom = document.getElementById('chart');
+      const timelineDom = document.getElementById('timeline-host');
+      if (!chartDom || !timelineDom) {
+        return;
+      }
+      const handle = standard.helper.mountDynamicLine({
+          TimelineCtor: GalleryTimeline,
+        chart,
+        chartEl: chartDom,
+        timelineEl: timelineDom,
+        categories: dynamicLineCategories,
+        series: galleryUpDown ? dynamicLineChangeSeries : dynamicLineSeries,
+        ...(galleryUpDown ? { yAxisMin: -20, yAxisMax: 20 } : {}),
+        themeMode: currentThemeMode,
+        initialIndex: dynamicLineCategories.length - 1
+      });
+      dynamicMountHandles.set(id, handle);
+    }
+    function buildDynamicScatterOptions() {
+      return dynamicScatterDates.map(date => {
+        const frame = (galleryUpDown ? dynamicScatterChangeFrames : dynamicScatterFrames)[date];
+        return {
+          ...(galleryUpDown ? { useUpDownColors: true } : {}),
+          xAxis: { type: 'value', name: '估值' },
+          yAxis: { type: 'value', name: galleryUpDown ? '涨跌幅（%）' : '成长' },
+          series: [{
+            type: 'dvScatter',
+            name: '组合',
+            data: dynamicScatterNames.map((name, index) => ({
+              id: name,
+              name,
+              value: frame[index]
+            }))
+          }]
+        };
+      });
+    }
+    function getDynamicTreemapDataByDate(date) {
+      const values = dynamicTreemapFrames[date] || dynamicTreemapFrames[2025];
+      const children = dynamicTreemapNames.map((name, index) => ({
+        id: name,
+        name,
+        value: values[index],
+        labelValue: `${values[index]}亿`
+      }));
+      return [{
+        name: '客户',
+        value: values.reduce((sum, value) => sum + value, 0),
+        children
+      }];
+    }
+    function alignGalleryTimelineEdges(timeline, host) {
+      let stopped = false, frame = 0, lastWidth = -1;
+      const fit = () => {
+        frame = 0;
+        if (stopped || !host.isConnected) return;
+        const marker = host.querySelector('.js-pointer:not(.js-start-range-pointer) .js-marker');
+        const width = host.getBoundingClientRect().width;
+        if (timeline._initialized === false || !marker || !timeline._scale) {
+          frame = requestAnimationFrame(fit); return;
+        }
+        if (width === lastWidth) return;
+        lastWidth = width;
+        const radius = marker.getBoundingClientRect().width / 2;
+        timeline._scale.padding([radius, radius]);
+        timeline._resize();
+      };
+      const observer = new ResizeObserver(() => {
+        if (!stopped && !frame) frame = requestAnimationFrame(fit);
+      });
+      observer.observe(host);
+      frame = requestAnimationFrame(fit);
+      return () => { stopped = true; cancelAnimationFrame(frame); observer.disconnect(); };
+    }
+    function renderDynamicScatterTimeline(chart, id) {
+      const chartDom = document.getElementById('chart');
+      const timelineDom = document.getElementById('timeline-host');
+      const helperApi = standard.helper;
+      if (!chartDom || !timelineDom || !helperApi.createAinvestTimeline) {
+        chart.play({ option: buildDynamicScatterOptions()[0] });
+        return;
+      }
+      timelineDom.classList.toggle('gallery-edge-timeline', currentThemeFamily === 'ainvestTerminal');
+      try {
+        helperApi.applyChartTimelineLayout({
+          chartEl: chartDom,
+          timelineEl: timelineDom
+        });
+        const timeline = helperApi.createAinvestTimeline({
+          TimelineCtor: GalleryTimeline,
+          timelineEl: timelineDom,
+          data: dynamicScatterDates,
+          ...(currentThemeFamily === 'ainvestTerminal' ? {
+            chartEl: chartDom, chartTheme: THEME_MAP[currentThemeFamily][currentThemeMode]
+          } : {}),
+          mode: currentThemeMode
+        });
+        const disposeEdgeLayout = currentThemeFamily === 'ainvestTerminal'
+          ? alignGalleryTimelineEdges(timeline, timelineDom) : () => {};
+        const scatterHelper = new helperApi.DynamicDvScatterHelper(
+          buildDynamicScatterOptions(),
+          chart,
+          timeline,
+          { autoAdapt: true, axisRangeMerge: 'both' }
+        );
+        dynamicMountHandles.set(id, {
+          helper: scatterHelper,
+          timeline,
+          destroy() {
+            disposeEdgeLayout();
+            timeline.destroy?.();
+          }
+        });
+      } catch (error) {
+        console.warn('[preview] dynamicScatter mount failed', error);
+        chart.play({ option: buildDynamicScatterOptions()[0] });
+      }
+    }
+    function renderDynamicTreemapTimeline(chart, id) {
+      const chartDom = document.getElementById('chart');
+      const timelineDom = document.getElementById('timeline-host');
+      const helperApi = standard.helper;
+      const initialDate = dynamicTreemapDates[0];
+      function playTreemapDate(date) {
+        chart.play({
+          option: {
+            series: [{
+              type: 'treemap',
+              roam: false,
+              data: getDynamicTreemapDataByDate(date)
+            }]
+          }
+        });
+      }
+      if (!chartDom || !timelineDom || !helperApi.createAinvestTimeline) {
+        playTreemapDate(initialDate);
+        return;
+      }
+      timelineDom.classList.toggle('gallery-edge-timeline', currentThemeFamily === 'ainvestTerminal');
+      try {
+        helperApi.applyChartTimelineLayout({
+          chartEl: chartDom,
+          timelineEl: timelineDom
+        });
+        const timeline = helperApi.createAinvestTimeline({
+          TimelineCtor: GalleryTimeline,
+          timelineEl: timelineDom,
+          data: dynamicTreemapDates,
+          ...(currentThemeFamily === 'ainvestTerminal' ? {
+            chartEl: chartDom, chartTheme: THEME_MAP[currentThemeFamily][currentThemeMode]
+          } : {}),
+          mode: currentThemeMode
+        });
+        const disposeEdgeLayout = currentThemeFamily === 'ainvestTerminal'
+          ? alignGalleryTimelineEdges(timeline, timelineDom) : () => {};
+        playTreemapDate(initialDate);
+        const binding = helperApi.bindChartTimeline({
+          timeline,
+          onChange(event) {
+            const date = event.timeData != null ? event.timeData : dynamicTreemapDates[event.index];
+            playTreemapDate(date);
+          }
+        });
+        dynamicMountHandles.set(id, {
+          helper: null,
+          timeline,
+          destroy() {
+            disposeEdgeLayout();
+            binding.dispose?.();
+            timeline.destroy?.();
+          }
+        });
+      } catch (error) {
+        console.warn('[preview] dynamicTreemap mount failed', error);
+        playTreemapDate(initialDate);
+      }
+    }
+    // 带播放轴的桑基图：Apple（AAPL）2026 Q1–Q4 季度财报，来自 vela 项目接口 usa_sankey（185-AAPL），
+    // 经项目 SankeyOption 转换后写死在这里，页面不调接口；主节点不放 logo。
+    const sankeyTimelineQuarters = [
+        {"date":"2026 Q1","nodes":[["iPhone",0,"85.27B","23.33"],["Services",0,"30.01B","13.94"],["Other Products",0,"11.49B","-2.16"],["iPad",0,"8.60B","6.27"],["Mac",0,"8.39B","-6.69"],["Revenue",1,"143.76B","15.65",true],["Gross profit",2,"69.23B","18.80"],["Cost of revenue",2,"74.53B","12.87"],["Operating profit",3,"50.85B","18.72"],["Operating expenses",3,"18.38B","19.01"],["Net profit",4,"42.10B","15.87"],["Other items",4,"-150.00M","-160.48"],["Tax",4,"8.90B","42.39"],["SG&A",4,"7.49B","4.42"],["R&D",4,"10.89B","31.68"]],"links":[["iPhone","Revenue",85.269],["Services","Revenue",30.013],["Other Products","Revenue",11.493],["iPad","Revenue",8.595],["Mac","Revenue",8.386],["Revenue","Gross profit",69.231],["Revenue","Cost of revenue",74.525],["Gross profit","Operating profit",50.852],["Gross profit","Operating expenses",18.379],["Operating profit","Net profit",41.947],["Operating profit","Tax",8.905],["Net profit","Other items",-0.15],["Operating expenses","SG&A",7.492],["Operating expenses","R&D",10.887]]},
+        {"date":"2026 Q2","nodes":[["iPhone",0,"56.99B","21.68"],["Services",0,"30.98B","16.25"],["Mac",0,"8.40B","5.66"],["Other Products",0,"7.90B","5.04"],["iPad",0,"6.91B","8.00"],["Revenue",1,"111.18B","16.60",true],["Gross profit",2,"54.78B","22.10"],["Cost of revenue",2,"56.40B","11.71"],["Operating profit",3,"35.88B","21.28"],["Operating expenses",3,"18.90B","23.68"],["Net profit",4,"29.58B","19.36"],["Tax",4,"6.25B","38.08"],["Other items",4,"52.00M","-81.36"],["SG&A",4,"7.48B","11.13"],["R&D",4,"11.42B","33.56"]],"links":[["iPhone","Revenue",56.994],["Services","Revenue",30.976],["Mac","Revenue",8.399],["Other Products","Revenue",7.901],["iPad","Revenue",6.914],["Revenue","Gross profit",54.781],["Revenue","Cost of revenue",56.403],["Gross profit","Operating profit",35.885],["Gross profit","Operating expenses",18.896],["Operating profit","Net profit",29.578],["Operating profit","Tax",6.255],["Operating profit","Other items",0.052],["Operating expenses","SG&A",7.477],["Operating expenses","R&D",11.419]]},
+        {"date":"2026 Q3","nodes":[["iPhone",0,"54.25B","21.69"],["Services",0,"30.74B","12.09"],["Mac",0,"10.35B","28.66"],["Other Products",0,"7.88B","6.47"],["iPad",0,"6.19B","-5.93"],["Revenue",1,"109.42B","16.36",true],["Gross profit",2,"54.77B","25.28"],["Cost of revenue",2,"54.65B","8.60"],["Operating profit",3,"35.70B","26.57"],["Operating expenses",3,"19.07B","22.94"],["Net profit",4,"29.79B","27.12"],["Other items",4,"-572.00M","-434.50"],["Tax",4,"6.48B","40.92"],["SG&A",4,"7.35B","10.47"],["R&D",4,"11.73B","32.29"]],"links":[["iPhone","Revenue",54.252],["Services","Revenue",30.739],["Mac","Revenue",10.352],["Other Products","Revenue",7.883],["iPad","Revenue",6.191],["Revenue","Gross profit",54.77],["Revenue","Cost of revenue",54.647],["Gross profit","Operating profit",35.695],["Gross profit","Operating expenses",19.075],["Operating profit","Net profit",29.217],["Operating profit","Tax",6.478],["Net profit","Other items",-0.572],["Operating expenses","SG&A",7.346],["Operating expenses","R&D",11.729]]},
+        {"date":"2026 Q4","nodes":[["iPhone",0,"57.58B","17.46"],["Services",0,"31.57B","9.82"],["Mac",0,"10.79B","23.68"],["Other Products",0,"8.30B","-7.91"],["iPad",0,"6.23B","-10.40"],["Revenue",1,"114.48B","11.72",true],["Gross profit",2,"54.82B","13.40"],["Cost of revenue",2,"59.66B","10.22"],["Operating profit",3,"35.63B","9.88"],["Operating expenses",3,"19.19B","20.58"],["Net profit",4,"30.71B","11.81"],["Other items",4,"-504.00M","-33.69"],["Tax",4,"5.42B","1.61"],["SG&A",4,"7.46B","5.83"],["R&D",4,"11.73B","32.30"]],"links":[["iPhone","Revenue",57.583],["Services","Revenue",31.573],["Mac","Revenue",10.792],["Other Products","Revenue",8.3],["iPad","Revenue",6.229],["Revenue","Gross profit",54.82],["Revenue","Cost of revenue",59.657],["Gross profit","Operating profit",35.631],["Gross profit","Operating expenses",19.189],["Operating profit","Net profit",30.207],["Operating profit","Tax",5.424],["Net profit","Other items",-0.504],["Operating expenses","SG&A",7.459],["Operating expenses","R&D",11.73]]},
+    ];
+    function renderSankeyTimeline(chart, id) {
+      const chartDom = document.getElementById('chart');
+      const timelineDom = document.getElementById('timeline-host');
+      const helperApi = standard.helper;
+      const dates = sankeyTimelineQuarters.map(item => item.date);
+      const lastIndex = dates.length - 1;
+      function playQuarter(index) {
+        const quarter = sankeyTimelineQuarters[index] || sankeyTimelineQuarters[lastIndex];
+        chart.play({ option: appleSankeyOption('Apple', quarter.date, quarter.nodes, quarter.links) });
+      }
+      if (!chartDom || !timelineDom || !helperApi.createAinvestTimeline) {
+        playQuarter(lastIndex);
+        return;
+      }
+      timelineDom.classList.toggle('gallery-edge-timeline', currentThemeFamily === 'ainvestTerminal');
+      try {
+        helperApi.applyChartTimelineLayout({
+          chartEl: chartDom,
+          timelineEl: timelineDom
+        });
+        const timeline = helperApi.createAinvestTimeline({
+          TimelineCtor: GalleryTimeline,
+          timelineEl: timelineDom,
+          data: dates,
+          dataIndex: lastIndex,
+          ...(currentThemeFamily === 'ainvestTerminal' ? {
+            chartEl: chartDom, chartTheme: THEME_MAP[currentThemeFamily][currentThemeMode]
+          } : {}),
+          mode: currentThemeMode
+        });
+        const disposeEdgeLayout = currentThemeFamily === 'ainvestTerminal'
+          ? alignGalleryTimelineEdges(timeline, timelineDom) : () => {};
+        playQuarter(lastIndex);
+        const binding = helperApi.bindChartTimeline({
+          timeline,
+          onChange(event) {
+            const index = event.index != null ? event.index : dates.indexOf(event.timeData);
+            playQuarter(index);
+          }
+        });
+        dynamicMountHandles.set(id, {
+          helper: null,
+          timeline,
+          destroy() {
+            disposeEdgeLayout();
+            binding.dispose?.();
+            timeline.destroy?.();
+          }
+        });
+      } catch (error) {
+        console.warn('[preview] sankey-timeline mount failed', error);
+        playQuarter(lastIndex);
+      }
+    }
+    function pieOption(ring) {
+      return {
+        series: [{
+          type: 'pie',
+          // 环图用空数组声明形态，半径由 ainvest-pc 主题按 light/dark 补齐
+          ...(ring ? { radius: [] } : {}),
+          data: [
+            { name: '分类1', value: 32 },
+            { name: '分类2', value: 24 },
+            { name: '分类3', value: 18 },
+            { name: '分类4', value: 26 }
+          ]
+        }]
+      };
+    }
+    const deliveryOptions = {
+      scatter: {
+        xAxis: { name: '估值' },
+        yAxis: { name: '成长' },
+        series: [{
+          type: 'dvScatter',
+          name: '组合',
+          data: [
+            { name: '科技', value: [72, 86, 64] },
+            { name: '金融', value: [44, 62, 42] },
+            { name: '消费', value: [58, 72, 38] },
+            { name: '医药', value: [66, 48, 34] },
+            { name: '能源', value: [30, 36, 28] }
+          ]
+        }]
+      },
+      treemap: {
+        series: [{
+          type: 'treemap',
+          roam: false,
+          data: [{
+            name: '客户',
+            value: 100,
+            children: [
+              { name: '客户一', value: 35 },
+              { name: '客户二', value: 25 },
+              { name: '客户三', value: 22 },
+              { name: '客户四', value: 18 }
+            ]
+          }]
+        }]
+      },
+      comet: {
+        yAxis: { data: ['一季度', '二季度', '三季度', '四季度', '全年'] },
+        series: [{
+          type: 'dvComet',
+          data: [
+            { name: '2023', value: [12.0, 0, 2] },
+            { name: '2024', value: [18.73, 0, 4] },
+            { name: '2025', value: [19.27, 0, 6] },
+            { name: '2023', value: [18.73, 1, 2] },
+            { name: '2024', value: [19.27, 1, 4] },
+            { name: '2025', value: [13.13, 1, 6] },
+            { name: '2023', value: [19.27, 2, 2] },
+            { name: '2024', value: [13.13, 2, 4] },
+            { name: '2025', value: [5.95, 2, 6] },
+            { name: '2023', value: [13.13, 3, 2] },
+            { name: '2024', value: [5.95, 3, 4] },
+            { name: '2025', value: [4.33, 3, 6] },
+            { name: '2023', value: [5.95, 4, 2] },
+            { name: '2024', value: [4.33, 4, 4] },
+            { name: '2025', value: [9.76, 4, 6] }
+          ],
+          typeData: [
+            { name: '2023年', size: 2 },
+            { name: '2024年', size: 4 },
+            { name: '2025年', size: 6 }
+          ]
+        }]
+      },
+      petal: {
+        xAxis: {
+          data: ['2023-01', '2023-02', '2023-03', '2023-04', '2023-05', '2023-06', '2023-07', '2023-08', '2023-09', '2023-10', '2023-11', '2023-12']
+        },
+        series: [{
+          type: 'dvPetal',
+          sourceData: [20, 65, 94, 97, 74, 31, 55, 89, 100, 87, 42, 45],
+          weightData: [
+            [10, 85, 92, 23, 78],
+            [60, 100, 63, 41, 96],
+            [94, 70, 23, 86, 100],
+            [97, 32, 80, 100, 62],
+            [71, 55, 95, 73, 35],
+            [22, 88, 80, 20, 86],
+            [49, 100, 69, 35, 95],
+            [88, 75, 20, 82, 100],
+            [100, 38, 76, 100, 69],
+            [79, 49, 95, 77, 25],
+            [35, 84, 84, 17, 81],
+            [37, 99, 75, 30, 92]
+          ],
+          legendData: ['花瓣1', '花瓣2', '花瓣3', '花瓣4', '花瓣5']
+        }]
+      },
+      voronoi: {
+        series: [{
+          type: 'dvVoronoi',
+          data: [[
+            { name: '科技', ids: 0, value: 421.17, percent: '32%' },
+            { name: '金融', ids: 1, value: 320.75, percent: '24%' },
+            { name: '消费', ids: 2, value: 202.66, percent: '16%' },
+            { name: '医药', ids: 3, value: 174.6, percent: '14%' },
+            { name: '能源', ids: 4, value: 153.23, percent: '9%' },
+            { name: '材料', ids: 5, value: 98.3, percent: '5%' }
+          ]]
+        }]
+      }
+    };
+    const optionFactories = {
+      'bar-0': () => withCartesianDataZoom({
+        xAxis: {
+          type: 'category',
+          data: createLongCategoryAxis(24)
+        },
+        series: [{ type: 'bar', name: '柱子1', data: createLongSeries(1, 24) }]
+      }),
+      'bar-1': () => withCartesianDataZoom({
+        series: [1, 2].map(i => ({ type: 'bar', name: `柱子${i}`, data: createSeries(i) }))
+      }),
+      'bar-2': () => withCartesianDataZoom({
+        series: [1, 2, 3].map(i => ({ type: 'bar', name: `柱子${i}`, data: createSeries(i) }))
+      }),
+      'bar-stack': () => withCartesianDataZoom({
+        series: [1, 2, 3, 4].map(i => ({
+          type: 'bar',
+          name: `堆叠${i}`,
+          stack: 'total',
+          data: createSeries(i)
+        }))
+      }),
+      tooltip: () => withCartesianDataZoom({
+        yAxis: [{ name: '成交量' }, { name: '市值（万亿美元）' }],
+        series: [
+          {
+            type: 'bar',
+            name: '成交量',
+            yAxisIndex: 0,
+            data: createSeries(2).map(value => value * 8)
+          },
+          {
+            type: 'line',
+            name: '市值（万亿美元）',
+            yAxisIndex: 1,
+            data: createSeries(1).map(value => Number((value / 4 + 6).toFixed(2)))
+          }
+        ]
+      }),
+      'bar-line': () => withCartesianDataZoom({
+        series: [
+          { type: 'bar', name: '柱子1', data: createSeries(1) },
+          {
+            type: 'line',
+            name: '折线1',
+            data: createSeries(2)
+          }
+        ]
+      }),
+      // X 轴三段式：60 个月（2021-01 ~ 2025-12）从负到正逐步上涨的面积折线（固定数据，刷新不变）。
+      'x-label-layout': () => withCartesianDataZoom({
+        xAxis: {
+          type: 'category',
+          name: 'xAxis.name',
+          data: Array.from({ length: 60 }, (_, i) =>
+            `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i % 12]}, ${2021 + Math.floor(i / 12)}`)
+        },
+        series: [{
+          type: 'line',
+          name: '累计涨幅',
+          areaStyle: {},
+          data: Array.from({ length: 60 }, (_, i) =>
+            Number((-12 + (30 * i) / 59 + 1.5 * Math.sin(i * 0.9) + 0.8 * Math.sin(i * 2.3)).toFixed(1)))
+        }]
+      }),
+      // 折线图：24 期带趋势和波动的固定 mock 数据，先涨后跌穿过 0 轴（刷新不变）。
+      line: () => withCartesianDataZoom({
+        xAxis: {
+          type: 'category',
+          data: createLongCategoryAxis(24)
+        },
+        series: [{
+          type: 'line',
+          name: '折线1',
+          data: [2.1, 3.0, 2.8, 2.6, 1.7, 2.4, 5.5, 6.6, 8.5, 8.5, 8.6, 8.1,
+            4.1, 5.3, 5.3, 5.0, 0.5, -3.3, -4.9, -5.6, -4.8, -4.9, -4.0, -5.3]
+        }]
+      }),
+      // 多折线图：12 期带趋势和波动的固定 mock 数据，各条线分别穿过 0 轴。
+      'line-multi': () => withCartesianDataZoom({
+        series: [
+          { type: 'line', name: '营收', data: [3.8, 4.5, 5.4, 3.6, 0.7, 0.2, 0.7, 2.1, 0.3, -0.7, 2.0, 4.3] },
+          { type: 'line', name: '利润', data: [5.0, 2.2, 2.0, 0.6, -1.7, -3.1, -4.0, -3.7, -2.4, 0.0, 1.2, 4.1] },
+          { type: 'line', name: '现金流', data: [-1.3, -1.3, -3.3, -0.5, 0.4, 1.1, 1.2, 4.0, 4.8, 6.1, 4.4, 3.0] }
+        ]
+      }),
+      // 多折线面积图：8 条折线、各 12 期，带趋势和波动的固定 mock 数据，正负都有（刷新不变）。
+      'line-area': () => withCartesianDataZoom({
+        series: [
+          { type: 'line', name: '科技', areaStyle: {}, data: [4.1, 4.5, 8.3, 6.8, 3.8, 3.6, 2.8, 2.6, 0.6, 1.7, 1.3, 4.2] },
+          { type: 'line', name: '金融', areaStyle: {}, data: [1.3, 0.8, 0.0, -0.7, -1.9, -1.8, 1.3, -0.8, -0.8, 2.4, 1.4, 2.3] },
+          { type: 'line', name: '消费', areaStyle: {}, data: [3.9, 4.3, 3.9, 3.9, 7.0, 6.9, 5.3, 5.3, 3.1, 0.3, -0.6, 2.5] },
+          { type: 'line', name: '医药', areaStyle: {}, data: [7.2, 6.4, 2.8, 2.0, 3.7, 2.2, 1.5, -0.9, -4.1, -4.4, -4.2, -5.7] },
+          { type: 'line', name: '能源', areaStyle: {}, data: [-3.8, -6.1, -2.3, -1.9, 0.6, 5.5, 7.0, 5.1, 2.4, 2.5, -1.2, -0.8] },
+          { type: 'line', name: '制造', areaStyle: {}, data: [-0.4, 0.1, 0.0, 0.4, 1.9, 1.0, -0.3, 0.0, -0.1, 0.3, 1.0, 1.8] },
+          { type: 'line', name: '通信', areaStyle: {}, data: [-4.6, -5.3, -5.1, -5.4, -6.4, -6.0, -3.6, -2.9, -2.2, -2.5, -3.3, -3.4] },
+          { type: 'line', name: '地产', areaStyle: {}, data: [-0.3, -3.2, -1.4, -2.5, -1.2, 0.0, -1.7, -3.4, -6.2, -8.4, -9.5, -8.6] }
+        ]
+      }),
+      'line-stack': () => withCartesianDataZoom({
+        xAxis: { type: 'category', data: ['Jan 24', 'Feb 24', 'Mar 24', 'Apr 24', 'May 24', 'Jun 24', 'Jul 24', 'Aug 24', 'Sep 24', 'Oct 24', 'Nov 24', 'Dec 24', 'Jan 25', 'Feb 25', 'Mar 25', 'Apr 25', 'May 25', 'Jun 25', 'Jul 25', 'Aug 25'] },
+        yAxis: { type: 'value', name: '份额（%）', max: 100 },
+        series: [
+          {
+            type: 'line', name: '产品A', stack: 'total', areaStyle: {}, symbol: 'none',
+            data: [70.5, 71.2, 70.6, 66.8, 67.3, 71.6, 71.4, 69.2, 68.1, 66.0, 58.3, 56.4, 60.1, 59.6, 59.9, 58.2, 56.8, 52.9, 54.0, 60.6]
+          },
+          { type: 'line', name: 'Neon', stack: 'total', areaStyle: {}, symbol: 'none', data: [1.2, 1.3, 1.4, 2.1, 2.0, 1.8, 1.6, 2.3, 4.6, 6.1, 13.2, 15.6, 13.6, 15.3, 15.9, 16.8, 17.0, 19.8, 18.2, 13.9] },
+          { type: 'line', name: '产品C', stack: 'total', areaStyle: {}, symbol: 'none', data: [22.7, 22.2, 22.4, 24.7, 24.1, 20.8, 21.0, 22.3, 20.7, 21.1, 21.3, 21.0, 19.9, 19.0, 18.2, 18.7, 19.6, 20.6, 21.6, 19.6] },
+          { type: 'line', name: '其他', stack: 'total', areaStyle: {}, symbol: 'none', data: [5.6, 5.3, 5.6, 6.4, 6.6, 5.8, 6.0, 6.2, 6.6, 6.8, 7.2, 7.0, 6.4, 6.1, 6.0, 6.3, 6.6, 6.7, 6.2, 5.9] }
+        ]
+      }),
+      pie: () => pieOption(false),
+      'pie-ring': () => {
+        const option = pieOption(true);
+        const ring = option.series[0];
+        const total = ring.data.reduce((sum, item) => sum + item.value, 0);
+        ring.centerLabel = { title: 'Total', value: String(total) };
+        return option;
+      },
+      'pie-left-right': () => ({
+        series: [{
+          type: 'pie',
+          dvLayout: 'leftRight',
+          data: [
+            { name: '分类1', value: 32 },
+            { name: '分类2', value: 24 },
+            { name: '分类3', value: 18 },
+            { name: '分类4', value: 26 }
+          ]
+        }]
+      }),
+      'progress-0': () => ({
+        xAxis: {
+          type: 'value',
+          max: 100
+        },
+        yAxis: {
+          type: 'category',
+          data: ['The Vanguard Group, Inc.', 'BlackRock, Inc.', 'Berkshire Hathaway Inc.']
+        },
+        series: [
+          {
+            type: 'bar',
+            dvType: 'progress',
+            name: 'series0',
+            data: [78.34, 18.34, 5.34],
+            label: {
+              show: true,
+              formatter: '{c}%'
+            },
+            showBackground: true
+          }
+        ]
+      }),
+      scatter: () => deepClone(deliveryOptions.scatter),
+      'scatter-quadrant': () => ({
+        xAxis: { name: '估值', min: 0, max: 100 },
+        yAxis: { name: '成长', min: 0, max: 100 },
+        series: [{
+          type: 'dvScatter',
+          name: '组合',
+          dvQuadrant: {
+            x: 50,
+            y: 50,
+            labels: {
+              topLeft: '潜力',
+              topRight: '明星',
+              bottomLeft: '观察',
+              bottomRight: '现金牛'
+            }
+          },
+          data: [
+            { name: '科技', value: [72, 86, 64] },
+            { name: '金融', value: [44, 62, 42] },
+            { name: '消费', value: [58, 72, 38] },
+            { name: '医药', value: [66, 48, 34] },
+            { name: '能源', value: [30, 36, 28] },
+            { name: '制造', value: [81, 32, 50] },
+            { name: '通信', value: [22, 74, 30] }
+          ]
+        }]
+      }),
+      treemap: () => deepClone(deliveryOptions.treemap),
+      radar: () => ({
+        tooltip: {},
+        radar: {
+          indicator: [
+            { name: '成长能力', max: 100 },
+            { name: '盈利能力', max: 100 },
+            { name: '运营能力', max: 100 },
+            { name: '偿债能力', max: 100 },
+            { name: '现金流量', max: 100 }
+          ]
+        },
+        series: [{
+          type: 'dvRadar',
+          name: '评分',
+          data: [
+            { value: [85, 72, 68, 90, 78], name: '组合 A' },
+            { value: [70, 88, 75, 65, 92], name: '组合 B' }
+          ]
+        }]
+      }),
+      marker: () => {
+        const base = createSeries(1);
+        return {
+          xAxis: { type: 'category', data: base.map((_v, i) => String(i)) },
+          yAxis: { type: 'value' },
+          series: [
+            { type: 'line', name: '折线1', data: base },
+            {
+              type: 'dvMarker',
+              name: '标记',
+              dvMarkType: 'pin',
+              yAxisIndex: 0,
+              data: [
+                { value: [1, base[1]], markerType: 'pin', weight: 0, itemStyle: { textStyle: { style: { text: '标记A' } } } },
+                { value: [5, base[5]], markerType: 'pin', weight: 1, itemStyle: { textStyle: { style: { text: '标记B' } } } }
+              ]
+            }
+          ]
+        };
+      },
+      dynamicBar: () => null,
+      dynamicBarDual: () => null,
+      dynamicLine: () => null,
+      dynamicScatter: () => null,
+      dynamicTreemap: () => null,
+      // Apple（AAPL）真实季度财报，来自 vela 项目接口 usa_sankey（185-AAPL），经项目 SankeyOption 转换后写死在这里，页面不调接口。
+      // 节点：[名称, 列, 金额文字, 同比%, 是否主节点]；连线：[来源, 目标, 金额(B)]。
+      'sankey-timeline': () => null,
+      // 正负值：2026 Q4 的 Other items 为 -504M（从 Net profit 回流），iPad / Other Products 同比为负。
+      'sankey-signed': () => appleSankeyOption('Apple', '2026 Q4', [
+        ['iPhone', 0, '57.58B', '17.46'], ['Services', 0, '31.57B', '9.82'], ['Mac', 0, '10.79B', '23.68'],
+        ['Other Products', 0, '8.30B', '-7.91'], ['iPad', 0, '6.23B', '-10.40'],
+        ['Revenue', 1, '114.48B', '11.72', true],
+        ['Gross profit', 2, '54.82B', '13.40'], ['Cost of revenue', 2, '59.66B', '10.22'],
+        ['Operating profit', 3, '35.63B', '9.88'], ['Operating expenses', 3, '19.19B', '20.58'],
+        ['Net profit', 4, '30.71B', '11.81'], ['Other items', 4, '-504.00M', '-33.69'], ['Tax', 4, '5.42B', '1.61'],
+        ['SG&A', 4, '7.46B', '5.83'], ['R&D', 4, '11.73B', '32.30']
+      ], [
+        ['iPhone', 'Revenue', 57.583], ['Services', 'Revenue', 31.573], ['Mac', 'Revenue', 10.792],
+        ['Other Products', 'Revenue', 8.3], ['iPad', 'Revenue', 6.229],
+        ['Revenue', 'Gross profit', 54.82], ['Revenue', 'Cost of revenue', 59.657],
+        ['Gross profit', 'Operating profit', 35.631], ['Gross profit', 'Operating expenses', 19.189],
+        ['Operating profit', 'Net profit', 30.207], ['Operating profit', 'Tax', 5.424], ['Net profit', 'Other items', -0.504],
+        ['Operating expenses', 'SG&A', 7.459], ['Operating expenses', 'R&D', 11.73]
+      ]),
+      comet: () => deepClone(deliveryOptions.comet),
+      petal: () => deepClone(deliveryOptions.petal),
+      voronoi: () => deepClone(deliveryOptions.voronoi),
+      'region-share-map': () => {
+        const mapHelper = standard.helper.regionShareMapHelper;
+        const anchors = mapHelper.REGION_SHARE_MAP_SLOT_ANCHORS;
+        const data = [
+          { regionId: 'north-america', label: '北美洲', percentage: 38.6, anchor: anchors['slot-1'] },
+          { regionId: 'south-america', label: '南美洲', percentage: 24.3, anchor: anchors['slot-2'] },
+          { regionId: 'africa', label: '非洲', percentage: 31.2, anchor: anchors['slot-3'] },
+          { regionId: 'south-asia', label: '南亚', percentage: 18.7, anchor: anchors['slot-4'] },
+          { regionId: 'europe', label: '欧洲', percentage: 47.5, anchor: anchors['slot-5'] },
+          { regionId: 'central-asia', label: '中亚', percentage: 52.1, anchor: anchors['slot-6'] },
+          { regionId: 'east-asia', label: '东亚', percentage: 29.8, anchor: anchors['slot-7'] },
+          { regionId: 'oceania', label: '大洋洲', percentage: 21.4, anchor: anchors['slot-8'] }
+        ];
+        return { tooltip: { trigger: 'item' }, series: [mapHelper.createRegionShareMapSeries(data)] };
+      },
+      twoWayTree: () => ({
+        series: [{
+          type: 'dvTwoWayTree',
+          data: {
+            type: 'root',
+            collapsed: false,
+            selected: true,
+            render: {
+              item: {
+                children: {
+                  text: { style: { text: '集团' } },
+                  attachment: { style: { text: '+1.2%' } }
+                }
+              }
+            },
+            children: [
+              {
+                type: 'group',
+                position: 'left',
+                render: {
+                  item: {
+                    children: {
+                      labelText: { style: { text: '业务 A' } }
+                    }
+                  }
+                },
+                children: [
+                  {
+                    type: 'normal',
+                    render: {
+                      item: {
+                        children: {
+                          text: { style: { text: '产品 A1' } },
+                          attachment: { style: { text: '+0.8%' } }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    type: 'normal',
+                    render: {
+                      item: {
+                        children: {
+                          text: { style: { text: '产品 A2' } },
+                          attachment: { style: { text: '-0.3%' } }
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                type: 'group',
+                position: 'right',
+                render: {
+                  item: {
+                    children: {
+                      labelText: { style: { text: '业务 B' } }
+                    }
+                  }
+                },
+                children: [
+                  {
+                    type: 'normal',
+                    render: {
+                      item: {
+                        children: {
+                          text: { style: { text: '产品 B1' } },
+                          attachment: { style: { text: '+1.5%' } }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    type: 'normal',
+                    render: {
+                      item: {
+                        children: {
+                          text: { style: { text: '产品 B2' } },
+                          attachment: { style: { text: '+0.2%' } }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }]
+      })
+    };
+optionFactories['bar-horizontal-group']=()=>({
+  legend:{show:true},
+  grid:{left:0,right:0,top:30,containLabel:false},
+  xAxis:{type:'value',name:'年增率（%）',min:0,max:150,dvPadding:[0,0],
+    axisLabel:{dvAlignEdge:true,alignMinLabel:'left',alignMaxLabel:'right'}},
+  yAxis:{type:'category',position:'left',inverse:true,
+    data:['奇鋐 3017','廣達 2382','緯創 3231'],
+    axisLabel:{fontSize:11,align:'right',margin:8,dvAlignLabelsToAxis:false,dvAlignEdge:false}},
+  series:[
+    {type:'bar',name:'營收年增',data:[95,50,75]},
+    {type:'bar',name:'EPS年增',data:[133,25,48]}
+  ]
+});
+optionFactories['bar-horizontal-single']=()=>({
+  grid:{left:0,right:0,top:30,containLabel:false},
+  xAxis:{type:'value',name:'年增率（%）',min:0,max:150,dvPadding:[0,0],
+    axisLabel:{dvAlignEdge:true,alignMinLabel:'left',alignMaxLabel:'right'}},
+  yAxis:{type:'category',position:'left',inverse:true,
+    data:['奇鋐 3017','廣達 2382','緯創 3231'],
+    axisLabel:{fontSize:11,align:'right',margin:8,dvAlignLabelsToAxis:false,dvAlignEdge:false}},
+  series:[{type:'bar',name:'營收年增',data:[
+    {value:95,label:{show:false}},
+    {value:50,label:{show:false}},
+    {value:75,label:{show:false}}
+  ]}]
+});
+
+// 涨跌幅配色 cases: mixed rises and falls so both colours show.
+optionFactories['bar-updown']=()=>withCartesianDataZoom({
+  xAxis:{type:'category',data:createLongCategoryAxis(24)},
+  series:[{type:'bar',name:'涨跌幅',data:[3.2,-1.8,5.6,-4.1,2.3,7.9,-2.6,-6.3,4.8,1.1,-3.4,9.2,-0.8,6.1,-5.5,2.9,-7.2,3.7,8.4,-1.3,4.4,-2.1,5.9,-4.7]}]
+});
+optionFactories['bar-horizontal-updown']=()=>({
+  grid:{left:0,right:0,top:30,containLabel:false},
+  xAxis:{type:'value',name:'涨跌幅（%）',dvPadding:[0,0],
+    axisLabel:{dvAlignEdge:true,alignMinLabel:'left',alignMaxLabel:'right'}},
+  yAxis:{type:'category',position:'left',inverse:true,
+    data:['奇鋐 3017','廣達 2382','緯創 3231','台積電 2330','鴻海 2317','聯發科 2454','華碩 2357','技嘉 2376','英業達 2356','仁寶 2324'],
+    axisLabel:{fontSize:11,align:'right',margin:8,dvAlignLabelsToAxis:false,dvAlignEdge:false}},
+  series:[{type:'bar',name:'涨跌幅',data:[12.4,-6.8,8.1,3.5,-2.9,15.2,-9.4,6.7,-4.1,1.8].map(value=>({value,label:{show:false}}))}]
+});
+
+// 散点涨跌幅配色：纵轴是涨跌幅，正值上涨、负值下跌。
+const galleryScatterChangeData=[
+  {name:'科技',value:[72,18.5,64]},{name:'金融',value:[44,-6.2,42]},{name:'消费',value:[58,9.8,38]},
+  {name:'医药',value:[66,-12.4,34]},{name:'能源',value:[30,4.6,28]},{name:'制造',value:[81,-3.1,50]},
+  {name:'通信',value:[22,14.2,30]},{name:'地产',value:[35,-15.8,26]},{name:'公用',value:[48,2.4,22]},
+  {name:'材料',value:[55,-8.7,32]}
+];
+optionFactories['scatter-updown']=()=>({
+  xAxis:{name:'估值'},
+  yAxis:{name:'涨跌幅（%）'},
+  series:[{type:'dvScatter',name:'行业',data:deepClone(galleryScatterChangeData)}]
+});
+optionFactories['scatter-quadrant-updown']=()=>({
+  xAxis:{name:'估值',min:0,max:100},
+  yAxis:{name:'涨跌幅（%）',min:-20,max:20},
+  series:[{type:'dvScatter',name:'行业',
+    dvQuadrant:{x:50,y:0,labels:{topLeft:'低估上涨',topRight:'高估上涨',bottomLeft:'低估下跌',bottomRight:'高估下跌'}},
+    data:deepClone(galleryScatterChangeData)}]
+});
+optionFactories['line-updown']=()=>withCartesianDataZoom({
+  xAxis:{type:'category',data:createLongCategoryAxis(24)},
+  series:[{type:'line',name:'涨跌幅',data:[2.1,3.0,2.8,2.6,1.7,2.4,5.5,6.6,8.5,8.5,8.6,8.1,4.1,5.3,5.3,5.0,0.5,-3.3,-4.9,-5.6,-4.8,-4.9,-4.0,-5.3]}]
+});
+optionFactories['line-area-updown']=()=>withCartesianDataZoom({
+  xAxis:{
+    type:'category',
+    name:'xAxis.name',
+    data:Array.from({length:60},(_,i)=>`${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i%12]}, ${2021+Math.floor(i/12)}`)
+  },
+  series:[{
+    type:'line',
+    name:'累计涨幅',
+    areaStyle:{},
+    data:Array.from({length:60},(_,i)=>Number((-12+(30*i)/59+1.5*Math.sin(i*0.9)+0.8*Math.sin(i*2.3)).toFixed(1)))
+  }]
+});
+
+optionFactories['legend-30']=()=>({legend:{show:true},xAxis:{type:'category',data:['Mon','Tue','Wed','Thu','Fri','Sat','Sun']},yAxis:{type:'value'},series:Array.from({length:30},(_,index)=>({type:'line',name:(index%5===0?'较长图例名称':'图例')+(index+1),data:Array.from({length:7},(_,day)=>index+day+1)}))});
+
+optionFactories['earnings-eps'] = () => {
+  const dark = galleryConfig.theme.endsWith('-dark');
+  const mode = dark ? 'dark' : 'light';
+  return window.ThsDataVStandardChart.helper.buildEarningsEpsOption({
+    mode,
+    labelMode: 'auto',
+    labels: {
+      actual: '实际',
+      forecast: '预期',
+      surprise: '预期差',
+      upcoming: '待公布',
+      beat: '超预期',
+      met: '符合预期',
+      missed: '不及预期'
+    },
+    colors: {
+      forecast: dark ? '#b4becf' : '#778299',
+      text: dark ? '#f3f5f8' : '#20242c',
+      background: dark ? '#14171e' : '#ffffff'
+    },
+    formatValue: value => value.toFixed(2),
+    points: [
+      { period: 'Q4 2025', status: 'beat', actual: 1.42, forecast: 1.35, surprise: 0.07 },
+      { period: 'Q1 2026', status: 'missed', actual: 1.28, forecast: 1.34, surprise: -0.06 },
+      { period: 'Q2 2026', status: 'met', actual: 1.51, forecast: 1.50, surprise: 0.01 },
+      { period: 'Q3 2026', status: 'missed', actual: 1.58, forecast: 1.62, surprise: -0.04 }
+    ]
+  });
+};
+
+currentThemeFamily='ainvestTerminal';
+currentThemeMode=galleryConfig.theme.endsWith('dark')?'dark':'light';
+const referenceDynamicRenderers={dynamicBar:renderDynamicBarTimeline,dynamicBarDual:renderDynamicBarDualTimeline,dynamicLine:renderDynamicLineTimeline,dynamicScatter:renderDynamicScatterTimeline,'dynamicBar-updown':renderDynamicBarTimeline,'dynamicLine-updown':renderDynamicLineTimeline,'dynamicScatter-updown':renderDynamicScatterTimeline,dynamicTreemap:renderDynamicTreemapTimeline,'sankey-timeline':renderSankeyTimeline};
+optionFactories.sector = () => {
+  const sectorHelper = standard.helper.sectorHelper;
+  return {
+    tooltip:{show:true, trigger:'item'},
+    series:[sectorHelper.createSectorSeries([
+      {categoryId:'technology', name:'信息技术', percentage:28.4},
+      {categoryId:'financials', name:'金融', percentage:19.2},
+      {categoryId:'health-care', name:'医疗保健', percentage:16.8},
+      {categoryId:'industrials', name:'工业', percentage:14.5},
+      {categoryId:'consumer', name:'消费', percentage:12.1},
+      {categoryId:'energy', name:'能源', percentage:9}
+    ], {id:'terminal-demo-sector', name:'Sector'})]
+  };
+};
+const galleryFinancialWaterfalls = {
+  'waterfall-income': {
+    kind:'income',
+    values:{revenue:4740000000, cogs:3869490000, grossProfit:870510000, expenses:948330000, netIncome:-77820000},
+    yoy:{revenue:78.5, cogs:61.85, grossProfit:228.64, expenses:-1.43, netIncome:88.84}
+  },
+  'waterfall-balance': {
+    kind:'balance',
+    values:{assets:20076200000, liabilities:17973100000, equity:2103100000},
+    yoy:{assets:43.74, liabilities:37.8, equity:127.69}
+  },
+  'waterfall-cash-flow': {
+    kind:'cashFlow',
+    values:{operating:1280000000, investing:-390000000, financing:-955000000, other:12000000, netCash:-53000000},
+    yoy:{operating:4.2, netCash:20.5}
+  }
+};
+function buildLegacyFinancialWaterfall(input) {
+  const v = input.values;
+  const gross = v.revenue - v.cogs;
+  const definitions = {
+    income: [['Revenue',v.revenue], ['COGS',-v.cogs], ['Gross Profit',gross,true],
+      ['Expenses',-v.expenses], ['Net Income',gross-v.expenses,true]],
+    balance: [['Assets',v.assets], ['Liabilities',-v.liabilities], ['Equity',v.assets-v.liabilities,true]],
+    cashFlow: [['Operating',v.operating], ['Investing',v.investing], ['Financing',v.financing],
+      ['Other',v.other], ['Net Cash',v.netCash,true]]
+  };
+  const items = definitions[input.kind];
+  const {dataset:[offsets,bars],baseHeight} = standard.helper.WaterfallHelper.transformDataset([
+    items.map(([,value,total],i) =>
+      i === items.length-1 ? 0 : total ? {value:0,__segmentStart:true} : value)
+  ]);
+  const last = items.length-1;
+  const zero = Math.max(baseHeight,-items[last][1]);
+  const compact = new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:2});
+  const yoyKeys = {
+    income:['revenue','cogs','grossProfit','expenses','netIncome'],
+    balance:['assets','liabilities','equity'],
+    cashFlow:['operating','investing','financing','other','netCash']
+  }[input.kind];
+  const labelFor = i => {
+    const amount = compact.format(items[i][1]);
+    const yoy = input.yoy?.[yoyKeys[i]];
+    return yoy === undefined ? amount : amount + '\n' + yoy.toFixed(2) + '%';
+  };
+  const dark = input.mode === 'dark';
+  const totalColor = input.colors?.total ?? (dark ? '#6185ff' : '#285cf6');
+  const contributionColor = input.colors?.contribution ?? (dark ? '#4163a7' : '#cddcfc');
+  const series = {type:'bar',dvType:'waterfall',stack:'financial-waterfall',barWidth:'82%'};
+  return {
+    animation:false,
+    title:{text:input.quarter,right:8,top:4,textStyle:{fontSize:12}},
+    grid:{top:46,left:8,right:8,bottom:26},
+    xAxis:{type:'category',data:items.map(item=>item[0]),axisLabel:{interval:0,fontSize:10},axisLine:{show:false},axisTick:{show:false}},
+    yAxis:{type:'value',min:0,show:false},
+    tooltip:{trigger:'axis',formatter(params){
+      const [name,value]=items[params[0].dataIndex];
+      return name+'<br>'+compact.format(value);
+    }},
+    series:[
+      {...series,id:'financial-waterfall-offset',silent:true,tooltip:{show:false},itemStyle:{color:'transparent'},
+        data:offsets.map((point,i)=>i===last?zero+Math.min(0,items[last][1]):point.value+zero-baseHeight)},
+      {...series,id:'financial-waterfall-values',data:bars.map((point,i)=>({
+        ...point,value:i===last?Math.abs(items[i][1]):point.value,
+        itemStyle:{color:items[i][2]||i===0?totalColor:contributionColor}
+      })),
+        label:{show:true,position:'top',formatter:params=>labelFor(params.dataIndex)},
+        markLine:{silent:true,symbol:'none',label:{show:false},lineStyle:{type:'solid'},data:[{yAxis:zero}]}}
+    ]
+  };
+}
+
+
+function applyFinancialWaterfallPageRequirements(option, config, theme) {
+  const signedValues = config.kind === 'income'
+    ? [config.values.revenue, -Math.abs(config.values.cogs), config.values.grossProfit,
+      -Math.abs(config.values.expenses), config.values.netIncome]
+    : config.kind === 'balance'
+      ? [config.values.assets, -Math.abs(config.values.liabilities), config.values.equity]
+      : [config.values.operating, config.values.investing, config.values.financing,
+        config.values.other, config.values.netCash];
+  const valueSeries = option.series?.find(series => series.id === 'financial-waterfall-values');
+  if (!valueSeries) return option;
+
+  valueSeries.dvDirectionLine = {show:true, direction:'top'};
+  valueSeries.dvReferenceLine = {
+    show:true,
+    color:theme.endsWith('-dark') ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.20)'
+  };
+  valueSeries.data = (valueSeries.data || []).map((item, index) => {
+    const value = signedValues[index];
+    if (!Number.isFinite(value) || item.value === '-') return item;
+    return {...item, dvDirectionLine:{show:true, direction:value < 0 ? 'bottom' : 'top'}};
+  });
+  return option;
+}
+
+function createPreviewOption(name, theme) {
+  // 涨跌幅配色 cases render their own mock data with useUpDownColors on.
+  if (/-updown$/.test(name) && optionFactories[name]) {
+    const option = normalizeCartesianPreviewOption(optionFactories[name]());
+    option.useUpDownColors = true;
+    return option;
+  }
+  const waterfall = galleryFinancialWaterfalls[name];
+  if (waterfall) {
+    const option = (standard.helper.buildFinancialWaterfallOption ?? buildLegacyFinancialWaterfall)({
+      ...waterfall,
+      quarter:'Q2, 2026',
+      mode:theme.endsWith('-dark') ? 'dark' : 'light',
+      colors:{total:'#3A6EE5'},
+      watermark:galleryWatermark()
+    });
+    return applyFinancialWaterfallPageRequirements(option, waterfall, theme);
+  }
+  return normalizeCartesianPreviewOption(optionFactories[name]());
+}
+function mountReferenceDynamic(name,chart,theme){referenceDynamicRenderers[name](chart,name);return dynamicMountHandles.get(name);}
+</script><script>// AInvest watermark through the public dvWaterMark option (style 'aime'); the CDN bundle supplies
+// the image and size.
+function galleryWatermark() {
+  return {show:true, style:'aime'};
+}
+const galleryTheme = galleryConfig.theme;
+document.body.classList.toggle('dark', galleryTheme.endsWith('dark'));
+document.body.style.background = galleryTheme.endsWith('dark') ? '#171717' : '#fff';
+// AInvest Compact: the preview gives the chart container no height. template.css sizes #chart with
+// var(--standard-chart-height, 290px); 'auto' leaves the height to the component's own default.
+document.body.style.setProperty('--standard-chart-height', 'auto');
+const c = window.ThsDataVStandardChart.init(document.getElementById('chart'), galleryTheme);
+// Apply the gallery watermark to both initial options and helper-driven timeline frames.
+const galleryPlay = c.play.bind(c);
+c.play = request => galleryPlay({
+  ...request,
+  option: {
+    ...request.option,
+    // 涨跌幅配色 variants: every frame (helper-driven timelines included) plays with useUpDownColors.
+    ...(galleryUpDown ? { useUpDownColors: true } : {}),
+    dvWaterMark: {...request.option.dvWaterMark, ...galleryWatermark()}
+  }
+});
+// Mark tooltips for forwarding without changing their chart positioning.
+c.on('dv:afterupdate', () => {
+  const ec = c.getECharts();
+  const tooltip = ec?.getModel().getComponent('tooltip');
+  if (!tooltip) return;
+  const classNames = String(tooltip.get('className') || '').split(/\s+/).filter(Boolean);
+  const marker = 'terminal-gallery-tooltip';
+  if (classNames.includes(marker)) return;
+  classNames.push(marker);
+  ec.setOption({tooltip:{className:classNames.join(' ')}}, {silent:true});
+});
+c.on("dv:afterinit", () => {
+  const ec = c.getECharts();
+  if (!ec) return;
+  if (typeof ec.on === 'function') ec.on('finished', galleryReportSize);
+  requestAnimationFrame(() => {
+    ec.resize();
+    if (galleryManualSize) galleryApplyResize();
+    galleryReportSize();
+  });
+  window.addEventListener("resize", () => {
+    if (galleryManualSize) { galleryApplyResize(); return; }
+    ec.resize();
+    galleryReportSize();
+  });
+});
+
+let galleryDynamic = null;
+let galleryManualSize = null;
+let galleryPendingResize = null;
+let galleryResizeBase = null;
+let galleryAppliedHeight = null;
+let galleryAppliedWidth = null;
+
+function galleryApplyResize() {
+  if (!galleryManualSize || !galleryResizeBase) return;
+  const ec = c.getECharts();
+  if (!ec) return;
+  const chart = document.getElementById('chart');
+  const { footer } = galleryResizeBase;
+  // The chart container always matches the frame. The component keeps its own minimum size and scrolls
+  // inside the container when the frame is smaller (L05); a preview-side minimum here would add a
+  // second, outer scrollbar.
+  const height = Math.max(1, galleryManualSize.height - footer);
+  const width = galleryManualSize.width;
+  if (width === galleryAppliedWidth && height === galleryAppliedHeight) { galleryUpdateOverflow(); return; }
+  const previousWidth = galleryAppliedWidth;
+  galleryAppliedHeight = height;
+  galleryAppliedWidth = width;
+  chart.style.setProperty('height', height + 'px', 'important');
+  if (galleryDynamic && width !== previousWidth) galleryDynamic.helper?.resize?.(width);
+
+  // L02: resizing goes through the public resize only; the preview no longer rewrites grid/series
+  // heights, so whatever the component does with the new size is what shows.
+  ec.resize({width,height});
+  galleryUpdateOverflow();
+  galleryReportSize();
+}
+// Scrollbars only once the chart has stopped shrinking (its minimum size): the parent resizes the
+// frame before this document has resized the chart, and that in-between frame must not scroll.
+function galleryUpdateOverflow() {
+  const root = document.documentElement;
+  root.style.overflow = 'hidden';
+  const clipped = root.scrollWidth > root.clientWidth + 1 || root.scrollHeight > root.clientHeight + 1;
+  root.style.overflow = clipped ? 'auto' : 'hidden';
+}
+function galleryStartManualResize() {
+  if (!galleryResizeBase || !galleryPendingResize) return;
+  const firstResize = !galleryManualSize;
+  galleryManualSize = galleryPendingResize;
+  galleryPendingResize = null;
+  if (firstResize && galleryDynamic) {
+    standard.helper.timeline.setChartTimelineLayoutManaged?.(document.getElementById('chart'), true);
+  }
+  document.body.style.overflow = 'visible';
+  galleryApplyResize();
+}
+window.addEventListener('message', event => {
+  if (event.source !== parent || event.data?.channel !== 'terminal-gallery-control') return;
+  const {width,height} = event.data;
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+  galleryPendingResize = {width,height};
+  galleryStartManualResize();
+  if (galleryPendingResize) galleryReportSize();
+});
+function galleryPost(type, data = {}) {
+  parent.postMessage({ channel: 'terminal-component-gallery', type, key: galleryConfig.key, ...data }, '*');
+}
+let gallerySizeFrame = 0;
+function galleryReportSize() {
+  cancelAnimationFrame(gallerySizeFrame);
+  gallerySizeFrame = requestAnimationFrame(() => {
+    const stage = document.getElementById('stage');
+    const chart = document.getElementById('chart');
+    const ec = c.getECharts();
+    if (!ec) return;
+    // Dynamic cases: the compact theme fits #chart to the timeline layout, but a later ECharts
+    // resize can leave the canvas taller than #chart (dynamicScatter: 208 vs 194), which clips the
+    // x-axis name and shows scrollbars. Grow the host to the canvas so the frame fits it.
+    if (galleryDynamic && !galleryManualSize && ec.getHeight() > chart.offsetHeight + 0.5) {
+      chart.style.setProperty('height', ec.getHeight() + 'px', 'important');
+    }
+    const rect = stage.getBoundingClientRect();
+    const measuredHeight = galleryManualSize?.height || Math.ceil(Math.max(rect.height, ec.getHeight()));
+    if (!galleryResizeBase && ec.getOption()?.series?.length) {
+      const {grid = [], series = []} = ec.getOption();
+      const height = ec.getHeight();
+      galleryResizeBase = {
+        height,
+        footer: Math.max(0, measuredHeight - height),
+        envelope: Number(grid[0]?.dvTerminalAxisBox?.height) || (grid.length ? 140 : height),
+        grid,
+        series: series.filter(item =>
+          ['treemap','sankey'].includes(item.type) && Number.isFinite(Number(item.height))
+        ).map(item => ({id:item.id, height:Number(item.height)}))
+      };
+      if (galleryPendingResize) {
+        galleryStartManualResize();
+        return;
+      }
+    }
+    galleryPost('size', {
+      height: measuredHeight,
+      width: Math.ceil(Math.max(chart.getBoundingClientRect().width, ec.getWidth())),
+      theme: c.getModel().getThemeName()
+    });
+  });
+}
+window.addEventListener('error', event => galleryPost('error', { message: event.message }));
+window.addEventListener('unhandledrejection', event => galleryPost('error', { message: String(event.reason) }));
+try {
+  if (referenceDynamicRenderers[galleryConfig.key]) {
+    galleryDynamic = mountReferenceDynamic(galleryConfig.key, c, galleryTheme);
+  } else {
+    c.play({ option: createPreviewOption(galleryConfig.key, galleryTheme) });
+  }
+  new ResizeObserver(galleryReportSize).observe(document.getElementById('stage'));
+  galleryReportSize();
+  galleryPost('ready', { theme: galleryTheme, dynamic: !!galleryDynamic });
+} catch (error) {
+  galleryPost('error', { message: error.message });
+}
+window.addEventListener('pagehide', () => {
+  galleryDynamic?.timeline?.pause?.();
+  galleryDynamic?.destroy?.();
+  c.destroy();
+});
+</script>

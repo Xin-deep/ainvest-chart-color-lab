@@ -1,3 +1,9 @@
+## 0.29.2 · 2026-12-18
+
+- Typography Lab 按原始字号重新划分组件文字角色：同一角色只包含同样大小的文字，大小不同的分开调整。涉及 MetricGrid、KeyValueList、CheckList、RecordCards、OptionCompare、Steps、Flow 和 MediaGallery。
+- 旧方案自动升级：已有修改保留在该角色的主要文字上，拆出来的文字恢复为原始字号。
+- 同步服务放宽组件角色名的校验，以后新增或拆分组件角色不必先更新 Worker。
+
 ## 0.29.1 · 2026-12-18
 
 - Typography Lab 的分享弹窗改为与 Palette Lab 一致：每个操作单独一行并附说明，去掉重复的关闭按钮，点弹窗外可关闭，错误显示在对应按钮下方。
