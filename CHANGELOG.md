@@ -1,3 +1,7 @@
+## 0.29.3 · 2026-12-21
+
+- Component Lab 的「可视化图表」下不再显示「独有」「缺少变体」「对齐」标签和筛选，这些标签只用于对比 OpenUI 和 Compact 组件。
+
 ## 0.29.2 · 2026-12-18
 
 - Typography Lab 按原始字号重新划分组件文字角色：同一角色只包含同样大小的文字，大小不同的分开调整。涉及 MetricGrid、KeyValueList、CheckList、RecordCards、OptionCompare、Steps、Flow 和 MediaGallery。

@@ -76,7 +76,9 @@ export function thumbnails(grid, replace, theme) {
       fit.observe(block);
     }
     button.append(thumb, label(name));
-    const status = comparison.get((name.startsWith('ai-') ? 'ai-' : 'ui-') + label(name));
+    // The tags compare OpenUI with Compact, so charts have none.
+    const status = galleryGroup(name) !== 'charts' &&
+      comparison.get((name.startsWith('ai-') ? 'ai-' : 'ui-') + label(name));
     if (status) {
       const badge = document.createElement('span');
       badge.className = 'comparison-badge';
@@ -100,6 +102,7 @@ export function thumbnails(grid, replace, theme) {
       tab.setAttribute('aria-pressed', active);
     }
     groups.hidden = next !== 'charts';
+    filters.hidden = next === 'charts';
     if (!groups.hidden && group) chart = group;
     for (const tab of chartTabs) {
       const active = tab.dataset.chart === chart;
@@ -118,7 +121,7 @@ export function thumbnails(grid, replace, theme) {
       const name = button.dataset.choice;
       button.hidden =
         galleryGroup(name) !== source ||
-        (status && button.dataset.status !== status) ||
+        (!filters.hidden && status && button.dataset.status !== status) ||
         (source === 'charts' && chartGroup(name) !== chart) ||
         !(button.title + ' ' + name).toLowerCase().includes(query);
       if (!button.hidden) count++;

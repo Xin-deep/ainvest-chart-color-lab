@@ -42,7 +42,7 @@ const validSharedType = components ? library.validSharedComponent : validSharedT
 const upgradePlan = components ? (plan) => plan : upgradeTypography;
 const firstRole = components ? library.slots[0] : 'body';
 
-const VERSION = '0.29.2';
+const VERSION = '0.29.3';
 
 const $ = (id) => document.getElementById(id);
 const key = 'ainvest:' + kind + ':v1';
