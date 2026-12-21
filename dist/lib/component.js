@@ -1,8 +1,23 @@
 import { openUI } from '../assets/components/openui.js';
 import { compact } from '../assets/components/compact.js';
 
-export const catalog = { ...openUI, ...compact };
+import { standard } from '../assets/components/standard/catalog.js';
+
+export const catalog = { ...openUI, ...compact, ...standard };
+export const chartGroup = key => standard[key] ? 'standard' : 'financial';
 export const label = (key) => catalog[key]?.[0] || key;
+// The gallery groups some text-only examples with charts.
+const textExamples = new Set(['ui-annotatedexcerpt', 'ui-checklist', 'ui-recordcards']);
+export function galleryGroup(key) {
+  if (key.startsWith('ai-')) return 'ai';
+  if (standard[key]) return 'charts';
+  const category = openUI[key]?.[2];
+  if (key === 'Flow' || key === 'DriverList' || key === 'OptionCompare' ||
+      key === 'ui-tierladder' || category === '金融专用图' ||
+      (category === '图表' && !textExamples.has(key))) return 'charts';
+  return 'openui';
+}
+
 // Stable conversation slots. New thumbnail choices can be added without changing old slots.
 export const slots = [
   'EntityHeader',

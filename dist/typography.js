@@ -53,6 +53,24 @@ const snapshotHash = location.hash.startsWith('#snapshot=')
   ? location.hash.slice(10)
   : null;
 const viewer = live !== null || snapshotHash !== null;
+const visibilityKey = 'ainvest:component:hiddenChoices:v1';
+function readHiddenChoices() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(visibilityKey) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+let hiddenChoices = new Set();
+if (components && !viewer) {
+  hiddenChoices = readHiddenChoices();
+  window.addEventListener('storage', event => {
+    if (event.key !== visibilityKey && event.key !== null) return;
+    hiddenChoices = readHiddenChoices();
+    componentControls();
+    preview();
+  });
+}
 const mobile = matchMedia(
   '(max-width:760px),(pointer:coarse) and (max-height:500px)'
 );
@@ -250,7 +268,7 @@ function renderSelectedComponent() {
   const source = [...chat.querySelectorAll('.openui-block')].find(
     block => block.dataset.slot === previewSlot
   );
-  if (!source) return;
+  if (!source) return center.replaceChildren();
   const name = source.dataset.component;
   let block = center.firstElementChild;
   if (block?.dataset.component !== name) {
@@ -291,6 +309,8 @@ if (components) {
 function renderNews() {
   const name = current().web.News;
   newsSlot.replaceChildren();
+  newsSlot.hidden = hiddenChoices.has(name);
+  if (newsSlot.hidden) return;
   newsSlot.dataset.component = name === 'News' ? 'Contradiction Point' : library.label(name);
   if (name === 'News') newsSlot.append(originalNews);
   else {
@@ -353,7 +373,7 @@ function preview() {
     caption.textContent = plan.name + ' · ' + (side === 'app' ? 'App' : 'Web');
     const article = document.createElement('article');
     if (editable) article.className = 'editable';
-    webConversation(article, side, components ? plan[side] : null);
+    webConversation(article, side, components ? plan[side] : null, hiddenChoices);
     const nativeComponents = [...article.querySelectorAll('.openui-block')];
     const nativeText = nativeComponents.flatMap((component) => {
       component.dataset.appearance = $('boards').dataset.aimeTheme || 'light';
@@ -453,7 +473,7 @@ function bindSlot(block) {
   };
 }
 function replaceComponent(name, side = device) {
-  if (viewer || current().locked || current()[side][role] === name) return;
+  if (hiddenChoices.has(name) || viewer || current().locked || current()[side][role] === name) return;
   remember();
   current()[side][role] = name;
   controls();
@@ -466,6 +486,9 @@ function componentControls() {
   if (!$('roles').childElementCount)
     thumbnails($('roles'), replaceComponent, $('boards').dataset.aimeTheme || 'light');
   for (const button of $('roles').querySelectorAll('[data-choice]')) {
+    const hidden = hiddenChoices.has(button.dataset.choice);
+    button.classList.toggle('choice-hidden', hidden);
+    button.setAttribute('aria-disabled', String(hidden || !!current().locked));
     button.disabled = !!current().locked;
     button.setAttribute('aria-pressed', button.dataset.choice === name);
   }
@@ -711,9 +734,30 @@ function undoDelete({ plan, index, history, placeholder, shown }) {
   toast('已恢复方案');
 }
 let planMenu;
-function openPlanMenu(index, x, y) {
+if (components && !viewer) {
+  $('roles').addEventListener('contextmenu', event => {
+    const button = event.target.closest('[data-choice]');
+    if (!button) return;
+    event.preventDefault();
+    const name = button.dataset.choice;
+    const hidden = hiddenChoices.has(name);
+    openMenu(event.clientX, event.clientY, action => {
+      action(hidden ? '取消隐藏' : '隐藏', () => {
+        if (hidden) hiddenChoices.delete(name);
+        else hiddenChoices.add(name);
+        try {
+          localStorage.setItem(visibilityKey, JSON.stringify([...hiddenChoices]));
+        } catch {
+          toast('浏览器无法保存隐藏设置，仅本次生效');
+        }
+        componentControls();
+        preview();
+      });
+    });
+  });
+}
+function openMenu(x, y, populate) {
   planMenu?.remove();
-  const plan = plans[index];
   const menu = document.createElement('div');
   planMenu = menu;
   menu.className = 'palette-menu';
@@ -726,39 +770,48 @@ function openPlanMenu(index, x, y) {
     button.onclick = async () => {
       menu.remove();
       await run();
-      controls();
-      changed();
     };
     menu.append(button);
   };
-  action(plan.locked ? '解锁' : '锁定', () => {
-    plan.locked = !plan.locked;
-  });
-  action(plan.hidden ? '在分享页显示' : '在分享页隐藏', () => {
-    if (!plan.hidden && plans.filter((p) => !p.hidden).length === 1) {
-      status('至少保留一个方案给查看者');
-      return;
-    }
-    plan.hidden = !plan.hidden;
-  });
-  action(
-    '重命名',
-    async () => {
-      const name = await chooseName(plan.name);
-      if (name) plan.name = name;
-    },
-    !!plan.locked
-  );
-  action(
-    '删除',
-    () => deletePlan(index),
-    !!plan.locked
-  );
+  populate(action);
   document.body.append(menu);
   menu.style.left =
     Math.max(8, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px';
   menu.style.top =
     Math.max(8, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
+}
+function openPlanMenu(index, x, y) {
+  const plan = plans[index];
+  openMenu(x, y, add => {
+    const action = (label, run, disabled) => add(label, async () => {
+      await run();
+      controls();
+      changed();
+    }, disabled);
+    action(plan.locked ? '解锁' : '锁定', () => {
+      plan.locked = !plan.locked;
+    });
+    action(plan.hidden ? '在分享页显示' : '在分享页隐藏', () => {
+      if (!plan.hidden && plans.filter((p) => !p.hidden).length === 1) {
+        status('至少保留一个方案给查看者');
+        return;
+      }
+      plan.hidden = !plan.hidden;
+    });
+    action(
+      '重命名',
+      async () => {
+        const name = await chooseName(plan.name);
+        if (name) plan.name = name;
+      },
+      !!plan.locked
+    );
+    action(
+      '删除',
+      () => deletePlan(index),
+      !!plan.locked
+    );
+  });
 }
 document.addEventListener('pointerdown', (event) => {
   if (planMenu && !planMenu.contains(event.target)) planMenu.remove();

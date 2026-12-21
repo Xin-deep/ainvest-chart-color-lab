@@ -107,11 +107,18 @@
                   <span class="section-label">Components / 组件库</span>
                   <button id="resetAll" class="text-button">恢复全部原始</button>
                 </div>
-                <div class="segment gallery-source" aria-label="组件来源">
-                  <button data-source="openui" aria-pressed="true" class="active">OpenUI</button>
-                  <button data-source="ai" aria-pressed="false">AInvest · Compact</button>
+                <div class="gallery-filters">
+                  <div class="segment gallery-source" aria-label="组件分类">
+                    <button data-source="openui" aria-pressed="true" class="active">OpenUI</button>
+                    <button data-source="ai" aria-pressed="false">Compact</button>
+                    <button data-source="charts" aria-pressed="false">可视化图表</button>
+                  </div>
+                  <div id="chartGroups" class="segment gallery-source" aria-label="图表分类" hidden>
+                    <button data-chart="standard" aria-pressed="true" class="active">Standard Chart</button>
+                    <button data-chart="financial" aria-pressed="false">金融图表</button>
+                  </div>
+                  <input type="search" id="gallerySearch" class="import-name-input" placeholder="搜索组件" aria-label="搜索组件">
                 </div>
-                <input type="search" id="gallerySearch" class="import-name-input" placeholder="搜索组件" aria-label="搜索组件">
                 <p id="galleryEmpty" class="editor-footnote" hidden>未找到匹配的组件</p>
                 <div id="roles" class="component-grid"></div>
               </section>

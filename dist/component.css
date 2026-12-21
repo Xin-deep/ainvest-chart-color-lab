@@ -94,3 +94,67 @@
   line-height: 14px;
   color: var(--muted);
 }
+.gallery-filters {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fff;
+  padding-top: 6px;
+}
+.gallery-source button {
+  padding-inline: 3px;
+  white-space: nowrap;
+}
+.component-grid button {
+  scroll-margin-top: 134px;
+}
+.component-grid button.choice-hidden {
+  position: relative;
+  cursor: not-allowed;
+  filter: grayscale(1);
+  color: var(--muted);
+  border-color: var(--line, #ddd);
+  box-shadow: none;
+}
+.choice-hidden .component-thumb {
+  opacity: .35;
+}
+.choice-hidden::after {
+  content: '已隐藏';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #555;
+  color: white;
+  font-size: 10px;
+}
+.gallery-source button {
+  gap: 3px;
+}
+.gallery-source button span {
+  font-size: 10px;
+  opacity: .8;
+  font-variant-numeric: tabular-nums;
+}
+.component-grid button {
+  position: relative;
+}
+.comparison-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  pointer-events: none;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 500;
+  color: #4756bb;
+  background: #edf0ff;
+}
+.component-grid button.choice-hidden::after {
+  top: auto;
+  bottom: 30px;
+}

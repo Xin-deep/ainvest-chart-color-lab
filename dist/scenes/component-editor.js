@@ -1,11 +1,24 @@
-import { choices, catalog, label } from '../lib/component.js';
+import { choices, catalog, label, galleryGroup, chartGroup } from '../lib/component.js';
 import { openUiExamples } from './type-openui.js';
+
+// OpenUI-AInvest.html compares component families. Dedicated comparisons
+// take precedence over controls reused in a composite example.
+const comparison = new Map();
+function classify(source, status, names) {
+  for (const name of names.split(' ')) comparison.set(source + name, status);
+}
+classify('ui-', '独有', 'GuessReveal ScenarioCalculator SplitSlider OptionCompare Callout Card Divider Image List ListItem MediaGallery Stack Text EntityHeader FormulaCard KeyValueList Metric MetricGrid RecordCards ScopeBar AnnotatedExcerpt CheckList ClaimList KeyTakeaways QuoteCard TermHint TopicCards Slider EventTimeline Steps');
+classify('ai-', '独有', 'TextButton Empty NoticeBar DatePicker DateRangePicker SearchInput Dialog MarketingDialog Notification Popover Snackbar Toast Tooltip FloorTitle Breadcrumb Carousel Link Pagination LandingButton Skeleton Spinner AutoComplete Drawer MarketingCredenza MarketingDrawer TextCollapse');
+classify('ui-', '对齐', 'TextArea Quiz Form Select');
+classify('ai-', '对齐', 'TextArea RadioGroup DropdownMenu');
+classify('ui-', '缺少变体', 'Button Input Checkbox SelectableCard Tabs Accordion Badge DataTable Tab');
+classify('ai-', '缺少变体', 'Button RectButton CircleButton IconButton Input NumberInput OTPInput CheckboxGroup Switch PlanCheckbox TagCheckbox LineTabs PillTabs SegmentTabs TextTabs PageTabs Collapse ShowMore Tag Favorite Table DoubleRowTable');
 
 let selectSource;
 export function revealChoice(key) {
   if (key === 'News') return;
   document.getElementById('gallerySearch').value = '';
-  selectSource(key.startsWith('ai-') ? 'ai' : 'openui');
+  selectSource(galleryGroup(key), chartGroup(key));
   document
     .querySelector('#roles [aria-pressed=true]')
     ?.scrollIntoView({ block: 'nearest' });
@@ -14,6 +27,16 @@ export function revealChoice(key) {
 export function thumbnails(grid, replace, theme) {
   const search = document.getElementById('gallerySearch');
   const tabs = document.querySelectorAll('[data-source]');
+  const groups = document.getElementById('chartGroups');
+  const chartTabs = groups.querySelectorAll('[data-chart]');
+  let chart = 'standard';
+  for (const tab of [...tabs, ...chartTabs]) {
+    const count = document.createElement('span');
+    count.textContent = choices.filter(name => tab.dataset.chart
+      ? galleryGroup(name) === 'charts' && chartGroup(name) === tab.dataset.chart
+      : galleryGroup(name) === tab.dataset.source).length;
+    tab.append(' ', count);
+  }
   let source = 'openui';
   const fit = new ResizeObserver((entries) => {
     for (const { target } of entries) {
@@ -50,6 +73,13 @@ export function thumbnails(grid, replace, theme) {
       fit.observe(block);
     }
     button.append(thumb, label(name));
+    const status = comparison.get((name.startsWith('ai-') ? 'ai-' : 'ui-') + label(name));
+    if (status) {
+      const badge = document.createElement('span');
+      badge.className = 'comparison-badge';
+      badge.textContent = status;
+      button.append(badge);
+    }
     if (!catalog[name]) {
       const note = document.createElement('small');
       note.textContent = '对话原例';
@@ -58,7 +88,14 @@ export function thumbnails(grid, replace, theme) {
     button.onclick = () => replace(name);
     grid.append(button);
   }
-  selectSource = (next) => {
+  selectSource = (next, group) => {
+    groups.hidden = next !== 'charts';
+    if (!groups.hidden && group) chart = group;
+    for (const tab of chartTabs) {
+      const active = tab.dataset.chart === chart;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-pressed', active);
+    }
     source = next;
     for (const tab of tabs) {
       const active = tab.dataset.source === source;
@@ -70,13 +107,20 @@ export function thumbnails(grid, replace, theme) {
     for (const button of grid.children) {
       const name = button.dataset.choice;
       button.hidden =
-        name.startsWith('ai-') !== (source === 'ai') ||
+        galleryGroup(name) !== source ||
+        (source === 'charts' && chartGroup(name) !== chart) ||
         !(button.title + ' ' + name).toLowerCase().includes(query);
       if (!button.hidden) count++;
     }
     document.getElementById('galleryEmpty').hidden = !!count;
   };
-  for (const tab of tabs) tab.onclick = () => selectSource(tab.dataset.source);
+  for (const tab of [...tabs, ...chartTabs]) tab.onclick = () => {
+    const scroll = grid.closest('.side-scroll');
+    const distance = grid.getBoundingClientRect().top -
+      search.parentElement.getBoundingClientRect().bottom;
+    if (distance < 0) scroll.scrollTop += distance;
+    selectSource(tab.dataset.source || 'charts', tab.dataset.chart);
+  };
   search.oninput = () => selectSource(source);
   selectSource(source);
 }

@@ -91,7 +91,7 @@ const answers = [
   ['body', 'The tone was confident, but guidance stayed cautious.'],
 ];
 
-export function webConversation(article, device = 'web', replacements) {
+export function webConversation(article, device = 'web', replacements, hiddenChoices) {
   const app = device === 'app';
   article.classList.add('web-chat');
   function line(parent, role, text) {
@@ -108,7 +108,9 @@ export function webConversation(article, device = 'web', replacements) {
   // lists sit between the OpenUI components, as they do in real answers.
   for (const [kind, content] of answers) {
     if (kind === 'ui') {
-      openUiExamples(article, [replacements?.[content] ?? content]);
+      const choice = replacements?.[content] ?? content;
+      if (hiddenChoices?.has(choice)) continue;
+      openUiExamples(article, [choice]);
       article.lastElementChild.dataset.slot = content;
     }
     else line(article, kind, content);

@@ -1,3 +1,4 @@
+import { standard } from '../assets/components/standard/catalog.js';
 import { openUI } from '../assets/components/openui.js';
 import { compact } from '../assets/components/compact.js';
 
@@ -7,6 +8,9 @@ const frames = new WeakMap();
 
 window.addEventListener('message', ({ source, data }) => {
   const frame = frames.get(source);
+  if (data?.channel === 'terminal-component-gallery' && data.type === 'size' &&
+      frame?.isConnected && Number.isFinite(data.height))
+    frame.style.height = Math.max(1, Math.min(12000, data.height)) + 'px';
   if (frame?.isConnected && Number.isFinite(data?.sceneHeight))
     frame.style.height = Math.max(1, Math.min(12000, data.sceneHeight)) + 'px';
 });
@@ -26,7 +30,7 @@ function sourceFor(family) {
 
 function renderScene(host, root, key) {
   const frame = document.createElement('iframe');
-  frame.title = openUI[key][0];
+  frame.title = (standard[key] || openUI[key])[0];
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.setAttribute('scrolling', 'no');
   frame.style.cssText = 'display:block;border:0;width:100%;height:80px';
@@ -45,6 +49,13 @@ function renderScene(host, root, key) {
     const variant = family === 'instant' ? family : theme + device;
     if (variant === previous) return;
     previous = variant;
+    if (standard[key]) {
+      const url = new URL('standard/index.html', assets);
+      url.searchParams.set('key', standard[key][1]);
+      url.searchParams.set('mode', theme);
+      frame.src = url.href;
+      return;
+    }
     if (family === 'instant') {
       frame.src = new URL('instant.html#' + openUI[key][3], assets);
       return;
@@ -76,8 +87,8 @@ function renderScene(host, root, key) {
 }
 
 export function renderGallery(host, root, key) {
-  if (openUI[key]) {
-    host.dataset.label = openUI[key][0];
+  if (standard[key] || openUI[key]) {
+    host.dataset.label = (standard[key] || openUI[key])[0];
     renderScene(host, root, key);
     return true;
   }

@@ -1,3 +1,5 @@
+import { standard } from '../dist/assets/components/standard/catalog.js';
+import { galleryGroup, chartGroup } from '../dist/lib/component.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -76,6 +78,7 @@ test('every gallery choice resolves to local preview content', () => {
     ...slots,
     ...Object.keys(openUI),
     ...Object.keys(compact),
+    ...Object.keys(standard),
   ]);
 });
 
@@ -87,4 +90,14 @@ test('provider-specific choices survive sharing and importing independently', ()
   assert.deepEqual(parseTypeImport(JSON.stringify(plan), 'component'), [plan]);
   plan.web.EntityHeader = 'ai-Input-normal';
   assert.equal(validComponent(plan), false);
+});
+
+test('standard chart examples have offline thumbnails and a separate chart tab', () => {
+  assert.equal(chartGroup('Flow'), 'financial');
+  assert.ok(standard['sc-x-label-layout']);
+  for (const key of Object.keys(standard)) {
+    assert.equal(galleryGroup(key), 'charts');
+    assert.equal(chartGroup(key), 'standard');
+    assert.ok(statSync(new URL('../dist/assets/components/thumbs/' + key + '.webp', import.meta.url)).size);
+  }
 });
