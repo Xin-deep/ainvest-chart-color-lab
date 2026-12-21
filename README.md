@@ -1,12 +1,13 @@
-# Ainvest Design Lab · 配色与字号实验台
+# Ainvest Design Lab · 配色、字号与组件实验台
 
 | 实验台 | 页面入口 |
 |---|---|
 | Palette Lab 配色编辑 | [index.html](https://xin-deep.github.io/ainvest-chart-color-lab/) |
 | Palette Lab Aime 手机预览 | [aime.html](https://xin-deep.github.io/ainvest-chart-color-lab/aime.html) |
 | Typography Lab 字号编辑及预览 | [typography.html](https://xin-deep.github.io/ainvest-chart-color-lab/typography.html) |
+| Component Lab 组件替换及预览 | [component.html](https://xin-deep.github.io/ainvest-chart-color-lab/component.html) |
 
-把候选色板放进接近真实产品的页面里对比，并检查色差、色觉缺陷和对比度。变更记录见 [CHANGELOG](CHANGELOG.md)。
+把候选色板、字号和组件放进接近真实产品的页面里对比，配色还可以检查色差、色觉缺陷和对比度。变更记录见 [CHANGELOG](CHANGELOG.md)。
 
 ## Palette Lab 功能
 
@@ -48,13 +49,26 @@ App 默认小字号档位如下（单位为 CSS px）。
 | 表格内容 | 14 | 18 |
 | 标签 | 12 | 16 |
 
-### 字号和组件方案分享
+## Component Lab
+
+用于在真实产品情境中替换和比较组件。App / Web 预览与 Typography Lab 相同，支持浅色和深色。
+
+- **替换组件：** 在左侧预览里点一个组件，再从右侧组件库选择要换上的组件。对话流里有 15 个可替换的位置，Web 还可以替换新闻详情页里的 Contradiction Point。
+- **组件库：** 共 256 个组件，分为 OpenUI、Compact 和可视化图表三类，可视化图表又分 Standard Chart 和金融图表。
+- **标签和筛选：** 用「独有」「缺少变体」「对齐」标记 OpenUI 与 Compact 两套组件的对比结果，可以和分类、搜索组合使用。
+- **隐藏组件：** 右键组件库里的组件可以隐藏，隐藏后不能选用，也不在本机预览中显示，再次右键可取消。这个设置只存在本机，分享出去的查看页仍会显示该组件。
+- **App 和 Web：** 两端分别保存。点「同步到 App」或「同步到 Web」，把当前位置的组件复制到同一方案的另一端。
+- **方案管理：** 另存为、重命名、对比方案、撤销和重做、恢复原始、导入导出，用法与 Typography Lab 相同。右键方案标签可以锁定，或在分享页隐藏。
+
+手机打开页面时展示 App 对话。组件使用示例数据，示例图片随项目提供，见[图片来源和署名](dist/assets/components/images/CREDITS.md)。
+
+## 字号和组件方案分享
 
 Typography Lab 和 Component Lab 在本机保存方案。创建固定链接后，未隐藏的方案会实时同步到查看页。手机只展示 App，桌面可以切换 App / Web。两个工作台均不再读写云端备份。需要保存完整方案时，请导出全部方案。
 
 编辑链接包含编辑凭证，请勿外传。旧版字号编辑链接若缺少凭证，可在原浏览器重新复制编辑链接。
 
-云端同步使用现有 Cloudflare Worker 和 Durable Objects。D1 的 `typography_sessions` 表保存分享快照与索引，通过 Cloudflare D1 Data Studio 查看。配色分享索引存放于 `palette_sessions`。
+云端同步使用现有 Cloudflare Worker 和 Durable Objects。D1 的 `typography_sessions` 和 `component_sessions` 表分别保存字号和组件的分享快照与索引，通过 Cloudflare D1 Data Studio 查看。配色分享索引存放于 `palette_sessions`。
 
 ## Palette Lab 分享
 
@@ -78,15 +92,16 @@ npm run dev
 - [配色实验台](http://127.0.0.1:4317/)
 - [Aime 配色预览](http://127.0.0.1:4317/aime.html)
 - [字号实验台](http://127.0.0.1:4317/typography.html)
+- [组件实验台](http://127.0.0.1:4317/component.html)
 
-如需测试 Typography Lab 固定链接、实时更新，在另一个终端执行本地 D1 迁移并启动 Worker。
+如需测试 Typography Lab 或 Component Lab 的固定链接、实时更新，在另一个终端执行本地 D1 迁移并启动 Worker。
 
 ```sh
 npx wrangler d1 migrations apply ainvest-palette-index --local --config cloudflare/wrangler.jsonc
 npm run dev:cloudflare
 ```
 
-字号实验台在 localhost 和 127.0.0.1 自动使用 8787 端口的本地 Worker。Palette Lab 按 `dist/sync-config.json` 选择同步服务，当前生产配置为 Cloudflare。配色调试需要隔离线上数据时，可临时将该文件的 Worker URL 指向本地模拟器（勿提交此调试配置）。
+字号实验台和组件实验台在 localhost 和 127.0.0.1 自动使用 8787 端口的本地 Worker。Palette Lab 按 `dist/sync-config.json` 选择同步服务，当前生产配置为 Cloudflare。配色调试需要隔离线上数据时，可临时将该文件的 Worker URL 指向本地模拟器（勿提交此调试配置）。
 
 ```sh
 npm run check
@@ -94,7 +109,7 @@ npm test
 npm run verify:cloudflare
 ```
 
-生产发布 Typography Lab 前，需要先应用 D1 的 `0003_typography.sql` 迁移并部署 Worker，再合并到 main 触发 GitHub Pages 发布。具体见 [Cloudflare 部署说明](cloudflare/SETUP.md)。
+生产发布 Typography Lab 或 Component Lab 前，需要先应用 D1 迁移（分别是 `0003_typography.sql` 和 `0004_component.sql`）并部署 Worker，再合并到 main 触发 GitHub Pages 发布。具体见 [Cloudflare 部署说明](cloudflare/SETUP.md)。
 
 ## 开发
 
@@ -103,10 +118,14 @@ npm run verify:cloudflare
 | 路径 | 内容 |
 |---|---|
 | `dist/app.js` | 配色实验台界面与状态 |
-| `dist/typography.html`、`dist/typography.js` | 字号实验台界面与状态 |
+| `dist/typography.html`、`dist/typography.js` | 字号实验台界面与状态，`typography.js` 与组件实验台共用 |
+| `dist/component.html`、`dist/component.css` | 组件实验台页面与样式 |
 | `dist/lib/typography.js` | App / Web 字号角色、默认值、独立组件设置与方案格式 |
+| `dist/lib/component.js` | 组件目录、分类、可替换位置与方案格式 |
+| `dist/scenes/component-editor.js`、`dist/scenes/component-gallery.js` | 组件库筛选、对比标签与组件渲染 |
 | `dist/scenes/type-web.js`、`dist/scenes/type-openui.js` | 对话内容及原生 OpenUI 组件 |
 | `dist/assets/typography/` | 组件原始样式及对话图表资源 |
+| `dist/assets/components/` | 组件库数据、缩略图与示例图片 |
 | `dist/scenes/` | 各场景页面 |
 | `dist/lib/` | 颜色转换、色板导入、同步客户端 |
 | `dist/data/` | 预置色板与场景参考数据 |
@@ -142,7 +161,3 @@ Aime 对话有自己的界面色：未修改的界面色显示为对话页的默
 默认使用 Cloudflare。如需自托管 Palette Lab，用 `node scripts/serve.mjs` 启动，并把 `dist/sync-config.json` 的 `provider` 改为 `node`、`apiBase` 设为服务的 HTTPS 地址。
 
 环境变量：`HOST`、`PORT`、`SYNC_DATA_DIR`（持久化目录的绝对路径）、`ALLOWED_ORIGINS`（允许的前端 origin，逗号分隔）。它只支持单进程，代理不要缓冲 `/api/sessions/:id/events`。
-
-### Component Lab 离线预览
-
-运行 `npm run dev` 后打开 [Component Lab](http://127.0.0.1:4317/component.html)。组件的示例图片随项目提供，详见[图片来源和署名](dist/assets/components/images/CREDITS.md)。固定链接和实时同步需要连接 Worker。
