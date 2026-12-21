@@ -16,7 +16,7 @@ classify('ai-', '缺少变体', 'Button RectButton CircleButton IconButton Input
 
 let selectSource;
 export function revealChoice(key) {
-  if (key === 'News') return;
+  if (!choices.includes(key)) return;
   document.getElementById('gallerySearch').value = '';
   selectSource(galleryGroup(key), chartGroup(key), '');
   document

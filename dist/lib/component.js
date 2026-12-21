@@ -1,4 +1,5 @@
 import { openUI } from '../assets/components/openui.js';
+import { deskBlocks, validDesk } from './dock-layout.js';
 import { compact } from '../assets/components/compact.js';
 
 import { standard } from '../assets/components/standard/catalog.js';
@@ -36,6 +37,25 @@ export const slots = [
   'MediaGallery',
   'QuoteCard',
 ];
+// Replaceable positions on the Web pages. Each starts with the page's own static content,
+// which is stored under the position's name and is not a gallery component.
+const originals = {
+  News: 'Contradiction Point',
+  Markets: 'Revenue Mix',
+  TerminalChart: 'Chart',
+  TerminalQuote: 'Quick Quote',
+  TerminalGainers: 'Top Gainers',
+  TerminalLosers: 'Top Losers',
+  TerminalTrending: 'Trending Tickers',
+};
+export const pageSlots = Object.fromEntries(
+  Object.keys(originals).map((slot) => [slot, slot])
+);
+export const choiceLabel = (key) => originals[key] || label(key);
+export const slotView = (slot) =>
+  deskBlocks.includes(slot) ? 'terminal' : slot.toLowerCase();
+// Stored only once changed, so plans saved before these positions existed stay valid.
+const optionalSlots = ['Markets', ...deskBlocks];
 export const choices = [...slots, ...Object.keys(catalog)];
 const initial = () => Object.fromEntries(slots.map((name) => [name, name]));
 export const defaults = () => ({
@@ -48,7 +68,14 @@ const object = (value) =>
   value && typeof value === 'object' && !Array.isArray(value);
 const validMap = (map, news = false) =>
   object(map) &&
-  Object.keys(map).length === slots.length + Number(news) &&
+  Object.keys(map).every(
+    (key) =>
+      slots.includes(key) ||
+      (news &&
+        (key === 'News' ||
+          (key === 'TerminalLayout' && validDesk(map[key])) ||
+          (optionalSlots.includes(key) && choices.includes(map[key]))))
+  ) &&
   (!news || map.News === 'News' || choices.includes(map.News)) &&
   slots.every((slot) => choices.includes(map[slot]));
 export function validComponent(plan) {

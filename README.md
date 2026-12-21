@@ -53,7 +53,9 @@ App 默认小字号档位如下（单位为 CSS px）。
 
 用于在真实产品情境中替换和比较组件。App / Web 预览与 Typography Lab 相同，支持浅色和深色。
 
-- **替换组件：** 在左侧预览里点一个组件，再从右侧组件库选择要换上的组件。对话流里有 15 个可替换的位置，Web 还可以替换新闻详情页里的 Contradiction Point。
+- **替换组件：** 在左侧预览里点一个组件，再从右侧组件库选择要换上的组件。对话流里有 15 个可替换的位置，Web 还可以替换新闻详情页里的 Contradiction Point，Markets 页里的 Revenue Mix，以及 Terminal 页的五个块。这些原始内容是页面自带的静态内容，不在组件库里；替换后，右上角的 Reset 可以恢复。
+- **Terminal 布局：** 按住块的标题栏拖动。放到另一个块的边缘会拆分停靠，放到中间会对调位置，放到整个区域的最外侧会占满那一边。拖分隔线可以调整大小，拖动时按 Esc 取消；选中块后也可以用 Alt + 方向键对调。「Reset layout」恢复默认布局。布局随方案保存，可以撤销，也会带到分享页。
+- **右侧页面：** Web 预览顶部的 Aime、Markets、News、Terminal 可以点击，右侧分别切换到组件预览、AAPL 公司资料页、新闻详情页和 Trading Studio 市场页，再点一次回到组件预览。打开 Terminal 时会自动收起通知栏。两个新页面按 ainvest.com 2026-12-21 的内容制作，数值固定，其中 K 线是示例数据。Typography Lab 也能这样切换。
 - **组件库：** 共 256 个组件，分为 OpenUI、Compact 和可视化图表三类，可视化图表又分 Standard Chart 和金融图表。
 - **标签和筛选：** 用「独有」「缺少变体」「对齐」标记 OpenUI 与 Compact 两套组件的对比结果，可以和搜索组合使用。可视化图表不参与对比，没有这些标签。
 - **隐藏组件：** 右键组件库里的组件可以隐藏，隐藏后不能选用，也不在本机预览中显示，再次右键可取消。这个设置只存在本机，分享出去的查看页仍会显示该组件。
@@ -122,6 +124,8 @@ npm run verify:cloudflare
 | `dist/component.html`、`dist/component.css` | 组件实验台页面与样式 |
 | `dist/lib/typography.js` | App / Web 字号角色、默认值、独立组件设置与方案格式 |
 | `dist/lib/component.js` | 组件目录、分类、可替换位置与方案格式 |
+| `dist/scenes/markets-page.js`、`dist/scenes/trading-page.js`、`dist/scenes/revenue-mix.js` | Web 预览右侧的 Markets、Terminal 页面，以及 Markets 页的 Revenue Mix 静态内容 |
+| `dist/lib/dock-layout.js`、`dist/scenes/trading-desk.js` | Terminal 页的停靠布局计算与拖动操作 |
 | `dist/scenes/component-editor.js`、`dist/scenes/component-gallery.js` | 组件库筛选、对比标签与组件渲染 |
 | `dist/scenes/type-web.js`、`dist/scenes/type-openui.js` | 对话内容及原生 OpenUI 组件 |
 | `dist/assets/typography/` | 组件原始样式及对话图表资源 |
