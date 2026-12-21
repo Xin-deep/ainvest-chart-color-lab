@@ -18,7 +18,7 @@ let selectSource;
 export function revealChoice(key) {
   if (key === 'News') return;
   document.getElementById('gallerySearch').value = '';
-  selectSource(galleryGroup(key), chartGroup(key));
+  selectSource(galleryGroup(key), chartGroup(key), '');
   document
     .querySelector('#roles [aria-pressed=true]')
     ?.scrollIntoView({ block: 'nearest' });
@@ -29,6 +29,9 @@ export function thumbnails(grid, replace, theme) {
   const tabs = document.querySelectorAll('[data-source]');
   const groups = document.getElementById('chartGroups');
   const chartTabs = groups.querySelectorAll('[data-chart]');
+  const filters = document.getElementById('comparisonFilters');
+  const statusTabs = filters.querySelectorAll('[data-status]');
+  let selectedStatus = '';
   let chart = 'standard';
   for (const tab of [...tabs, ...chartTabs]) {
     const count = document.createElement('span');
@@ -77,6 +80,7 @@ export function thumbnails(grid, replace, theme) {
     if (status) {
       const badge = document.createElement('span');
       badge.className = 'comparison-badge';
+      button.dataset.status = status;
       badge.textContent = status;
       button.append(badge);
     }
@@ -88,7 +92,13 @@ export function thumbnails(grid, replace, theme) {
     button.onclick = () => replace(name);
     grid.append(button);
   }
-  selectSource = (next, group) => {
+  selectSource = (next, group, status = selectedStatus) => {
+    selectedStatus = status;
+    for (const tab of statusTabs) {
+      const active = tab.dataset.status === status;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-pressed', active);
+    }
     groups.hidden = next !== 'charts';
     if (!groups.hidden && group) chart = group;
     for (const tab of chartTabs) {
@@ -108,18 +118,19 @@ export function thumbnails(grid, replace, theme) {
       const name = button.dataset.choice;
       button.hidden =
         galleryGroup(name) !== source ||
+        (status && button.dataset.status !== status) ||
         (source === 'charts' && chartGroup(name) !== chart) ||
         !(button.title + ' ' + name).toLowerCase().includes(query);
       if (!button.hidden) count++;
     }
     document.getElementById('galleryEmpty').hidden = !!count;
   };
-  for (const tab of [...tabs, ...chartTabs]) tab.onclick = () => {
+  for (const tab of [...tabs, ...chartTabs, ...statusTabs]) tab.onclick = () => {
     const scroll = grid.closest('.side-scroll');
     const distance = grid.getBoundingClientRect().top -
       search.parentElement.getBoundingClientRect().bottom;
     if (distance < 0) scroll.scrollTop += distance;
-    selectSource(tab.dataset.source || 'charts', tab.dataset.chart);
+    selectSource(tab.dataset.source || (tab.dataset.chart ? 'charts' : source), tab.dataset.chart, tab.dataset.status);
   };
   search.oninput = () => selectSource(source);
   selectSource(source);
